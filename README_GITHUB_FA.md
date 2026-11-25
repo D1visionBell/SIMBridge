@@ -1,35 +1,43 @@
 # ساخت APK پروژه SIMBridge با GitHub Actions
 
-این مخزن طوری تنظیم شده است که GitHub به‌صورت ابری APK آزمایشی اندروید را بسازد. برای این کار نیازی به نصب Android Studio، JDK یا Gradle روی ویندوز نیست.
+این مخزن با GitHub Actions، APK آزمایشی اندروید را در فضای ابری می‌سازد؛ برای این کار روی ویندوز نیازی به نصب Android Studio، JDK یا Gradle نیست.
 
-## روش پیشنهادی: GitHub Desktop
+## اصلاح خطای `checkDebugAarMetadata`
 
-1. فایل `SIMBridge_GitHub_Ready.zip` را دانلود و Extract کنید.
-2. GitHub Desktop را نصب و وارد حساب GitHub خود شوید: https://desktop.github.com/
-3. از منوی `File > New repository` یک مخزن با نام `SIMBridge` بسازید. مسیر محلی را انتخاب کنید؛ برای شروع بهتر است مخزن را **Private** نگه دارید.
-4. محتویات پوشه Extract‌شده را داخل پوشه مخزن تازه‌ساخته‌شده کپی کنید. دقت کنید پوشه‌های `.github`، `android-gateway`، `ios-client`، `protocol` و فایل‌های README مستقیماً در ریشه مخزن قرار بگیرند؛ نباید یک پوشه اضافی `SIMBridge_MVP` بین ریشه مخزن و این پوشه‌ها ایجاد شود.
-5. در GitHub Desktop در قسمت Summary بنویسید `Add SIMBridge source and Android build workflow` و روی `Commit to main` بزنید.
-6. روی `Publish repository` کلیک کنید. برای توسعه اولیه گزینه Private را نگه دارید.
-7. پس از انتشار، در صفحه مخزن GitHub وارد زبانه `Actions` شوید و Workflow با نام `Build SIMBridge Android APK` را باز کنید.
-8. با هر Push به شاخه `main` یا `master`، ساخت خودکار اجرا می‌شود. برای اجرای دستی نیز `Run workflow` را بزنید.
-9. وقتی وضعیت اجرا سبز شد، وارد همان اجرای موفق شوید. پایین صفحه در بخش `Artifacts` فایل `SIMBridge-debug-APK` را دانلود کنید.
-10. ZIP دانلودشده را Extract کنید. فایل `app-debug.apk` داخل آن قرار دارد.
+در نسخه قبلی، Compose BOM نسخه `2026.09.00` کتابخانه‌های Compose `1.12.x` را انتخاب می‌کرد، اما پروژه با `compileSdk 36` و Android Gradle Plugin `8.11.1` ساخته می‌شد. Compose 1.12 به API 37 و AGP 9.1.1 نیاز دارد. این نسخه، زنجیره ابزار را هماهنگ کرده است:
 
-## روش جایگزین بدون GitHub Desktop
+- Android Gradle Plugin: `9.1.1`
+- Gradle: `9.3.1`
+- JDK: `17`
+- Android compile SDK: `37`
+- Android Build Tools: `36.0.0`
+- Compose BOM: `2026.09.00`
+- Android min SDK: `34`
+- Android target SDK: `36` (عمداً از compileSdk جدا نگه داشته شده)
+- خروجی: `app-debug.apk`
 
-می‌توانید از سایت GitHub یک Repository بسازید و فایل‌ها را با `Add file > Upload files` بارگذاری کنید؛ اما باید ساختار پوشه‌ها حفظ شود و پوشه مخفی `.github/workflows` نیز حتماً آپلود شود. برای جلوگیری از اشتباه در ساختار پوشه‌ها، GitHub Desktop پیشنهاد می‌شود.
+AGP 9 از Kotlin داخلی پشتیبانی می‌کند؛ بنابراین پلاگین `org.jetbrains.kotlin.android` حذف شده و پلاگین Compose Compiler با نسخه `2.2.10` هم‌تراز با KGP اعلام‌شده برای AGP 9.1.1 باقی مانده است.
+
+## روش به‌روزرسانی مخزن موجود
+
+1. ZIP اصلاح‌شده را دانلود و استخراج کنید.
+2. محتویات پوشه `SIMBridge_MVP` داخل ZIP را به ریشه Repository محلی خود کپی کنید و اجازه دهید فایل‌های هم‌نام جایگزین شوند.
+3. در GitHub Desktop، تغییرات را با پیام `Fix AGP 9.1.1 and API 37 build` Commit کنید.
+4. روی `Push origin` بزنید.
+5. در GitHub وارد زبانه `Actions` شوید و اجرای `Build SIMBridge Android APK` را باز کنید. Push به شاخه `main` یا `master` نیز Workflow را خودکار اجرا می‌کند.
+6. پس از سبز شدن اجرا، Artifact با نام `SIMBridge-debug-APK-api37` را دانلود کنید.
+7. ZIP خروجی را Extract کنید و `app-debug.apk` را روی Galaxy A54 و سپس A53 نصب کنید.
 
 ## ساختار لازم در ریشه Repository
 
 ```text
 SIMBridge/
-├── .github/
-│   └── workflows/
-│       └── build-android-apk.yml
+├── .github/workflows/build-android-apk.yml
 ├── android-gateway/
 │   ├── app/
 │   ├── build.gradle.kts
-│   └── settings.gradle.kts
+│   ├── settings.gradle.kts
+│   └── gradle/wrapper/gradle-wrapper.properties
 ├── ios-client/
 ├── protocol/
 ├── docs/
@@ -38,23 +46,10 @@ SIMBridge/
 └── README_GITHUB_FA.md
 ```
 
-## تنظیمات ساخت
+## نکات
 
-Workflow از تنظیمات موجود پروژه استفاده می‌کند:
-
-- JDK: 17
-- Gradle: 8.13 (نصب‌شده در Runner؛ Wrapper لازم نیست)
-- Android compile SDK: 36
-- Android build-tools: 36.0.0
-- Android min SDK: 34
-- Android target SDK: 36
-- خروجی: Debug APK با نام `app-debug.apk`
-
-## نکات مهم
-
-- این فایل **Debug APK** می‌سازد و برای آزمایش روی Galaxy A54/A53 است؛ خروجی Release امضاشده برای Google Play نیست.
-- برای نصب روی گوشی، APK را دانلود و منتقل کنید. هنگام نصب ممکن است لازم باشد اجازه `Install unknown apps` را برای مرورگر یا فایل‌منیجر فعال کنید.
-- اگر اجرای GitHub Actions قرمز شد، روی همان اجرای ناموفق کلیک کنید، مرحله قرمز `Build debug APK` را باز کنید و متن خطا را بفرستید. از روی خطا اصلاح می‌کنیم.
-- APK ساخته‌شده هنوز تأیید سازگاری با A53 و A54 محسوب نمی‌شود؛ نصب و آزمون واقعی روی هر دو لازم است.
-- کلید امضای Release، رمزها، فایل‌های keystore و اطلاعات خصوصی را هرگز به مخزن یا فایل Workflow اضافه نکنید. برای انتشار عمومی، امضای Release و مدیریت امن GitHub Secrets باید جداگانه تنظیم شود.
-- مخزن را تا زمان بررسی کد و تکمیل سیاست‌های مجوز SMS/تماس Google Play خصوصی نگه دارید؛ عمومی بودن مخزن به معنی تأیید برنامه در Google Play نیست.
+- `compileSdk=37` برای کامپایل وابستگی Compose لازم است؛ این به معنی `targetSdk=37` نیست. target فعلاً 36 است.
+- Workflow از Gradle نصب‌شده روی Runner استفاده می‌کند؛ وجود فایل‌های `gradlew` در مخزن برای این Workflow ضروری نیست.
+- خروجی فعلی Debug APK است، نه Release امضاشده برای Google Play.
+- موفقیت Build فقط کامپایل را تأیید می‌کند؛ تشخیص دو Subscription، دریافت/ارسال SMS و سازگاری واقعی A54/A53 باید روی دستگاه‌ها جداگانه آزمایش شود.
+- تا زمان تکمیل TLS، سیاست مجوزهای SMS و بررسی امنیتی، این نسخه را فقط برای تست محلی استفاده کنید.

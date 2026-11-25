@@ -1,6 +1,6 @@
 # SIMBridge — بسته شروع MVP
 
-نسخه: `0.1.2-dev`  
+نسخه: `0.1.3-dev`  
 وضعیت: **اسکلت اجرایی MVP / مخصوص تست کنترل‌شده روی A53 و A54**؛ هنوز آماده انتشار عمومی نیست.
 
 
@@ -9,13 +9,13 @@
 - Galaxy A53 5G `SM-A536E/DS`: Android 16 / API 36
 - Galaxy A54 5G `SM-A546E/DS`: Android 17 / API 37 / One UI 9
 - هر دو مدل باید با **همان APK** و بدون Root آزمایش و تأیید شوند.
-- تنظیم فعلی `minSdk=34`, `compileSdk=36`, `targetSdk=36` است. برنامه برای اجرا روی API 37 نیز تست می‌شود؛ compile SDK 36 برای اجرای APIهای موجود روی Android 17 مانع نیست. اگر استفاده از API اختصاصی 37 لازم شود، compile SDK جداگانه ارتقا می‌یابد.
+- تنظیم فعلی `minSdk=34`, `compileSdk=37`, `targetSdk=36` است. نسخه روی دستگاه‌های API 36 و API 37 آزمایش می‌شود؛ برای سازگاری با Compose 1.12، کامپایل با API 37 انجام می‌شود و targetSdk فعلاً 36 باقی می‌ماند.
 - `targetSdk=36` حداقل فعلی Google Play برای برنامه‌ها و به‌روزرسانی‌های جدید از 31 اوت 2026 است.
 - مشخصات و پروتکل تست در `docs/DEVICE_COMPATIBILITY_MATRIX_FA.md` و `docs/DEVICE_TEST_PLAN_FA.md` آمده است.
 
 راستی‌آزمایی Firmware سامسونگ: A53 مدل SM-A536E بیلد Android 16 با شناسه `A536EXXUOGZI3` و A54 مدل SM-A546E بیلد Android 17 با شناسه `A546EXXUNGZJ5` دارد. نسخه دقیق/CSC هر دستگاه باید روی خود گوشی نیز ثبت شود.
 
-## تغییرات نسخه 0.1.2-dev
+## تغییرات نسخه 0.1.3-dev
 
 - صفحه «تشخیص سیم‌کارت‌ها» به برنامه Android اضافه شد.
 - اطلاعات از `SubscriptionManager.getActiveSubscriptionInfoList()` خوانده می‌شود.
@@ -57,9 +57,9 @@
 
 ## ساخت Android
 
-1. Android Studio سازگار با AGP 8.11.1، Gradle 8.13، Android SDK Platform 36 و JDK 17 نصب کنید.
+1. Android Studio سازگار با AGP 9.1.1، Gradle 9.3.1، Android SDK Platform 37 و JDK 17 نصب کنید.
 2. پوشه `android-gateway` را در Android Studio باز کنید.
-3. اگر wrapper تولید نشده است، از PowerShell داخل پوشه `android-gateway` دستور `./generate-wrapper.ps1` را اجرا کنید (به Gradle 8.13 روی PATH نیاز دارد). این محیط بسته فایل wrapper JAR را نداشت.
+3. اگر wrapper تولید نشده است، از PowerShell داخل پوشه `android-gateway` دستور `./generate-wrapper.ps1` را اجرا کنید (به Gradle 9.3.1 روی PATH نیاز دارد). این محیط بسته فایل wrapper JAR را نداشت.
 4. سپس `./gradlew.bat :app:assembleDebug` را اجرا کنید یا پروژه را در Android Studio Sync کنید.
 5. گوشی را به USB Debugging وصل کنید و برنامه را Run کنید.
 6. در برنامه ابتدا disclosure و مجوزهای SMS/Phone State را تأیید کنید، سپس سرور Gateway را دستی Start کنید.
