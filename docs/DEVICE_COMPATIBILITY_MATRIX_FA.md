@@ -19,7 +19,7 @@
 ## سیاست Build
 
 - `minSdk = 34` (Android 14)
-- `compileSdk = 36`
+- `compileSdk = 37`
 - `targetSdk = 36`
 - یک APK مشترک برای Android API 36 و API 37؛ فعلاً flavor جداگانه برای A53 و A54 نداریم.
 - API 37 به‌عنوان runtime هدف تست می‌شود. `compileSdk=36` مانع اجرای برنامه روی Android 17 نیست، چون برنامه فقط از APIهای موجود در SDK 36 استفاده می‌کند. اگر در آینده API اختصاصی Android 17 لازم شود، compile SDK را به 37 ارتقا می‌دهیم.
