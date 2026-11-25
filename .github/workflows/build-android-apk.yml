@@ -19,9 +19,9 @@ concurrency:
 
 jobs:
   build-debug-apk:
-    name: Build debug APK
+    name: Build debug APK (API 37)
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
 
     steps:
       - name: Checkout source
@@ -35,24 +35,22 @@ jobs:
 
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v4
-        with:
-          packages: ''
 
-      - name: Install Android SDK 36
+      - name: Install Android SDK Platform 37 and Build Tools
         run: |
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          sdkmanager --install "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+          sdkmanager --list_installed
 
-      - name: Set up Gradle 8.13
+      - name: Set up Gradle 9.3.1 (required by AGP 9.1.1)
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.3.1'
           cache-provider: basic
 
       - name: Show build environment
         run: |
           java --version
           gradle --version
-          sdkmanager --list_installed
 
       - name: Build debug APK
         working-directory: android-gateway
@@ -67,7 +65,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: SIMBridge-debug-APK
+          name: SIMBridge-debug-APK-api37
           path: android-gateway/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
