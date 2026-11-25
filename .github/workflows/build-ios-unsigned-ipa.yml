@@ -2,9 +2,7 @@ name: Build SIMBridge iOS unsigned IPA
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
     paths:
       - 'ios-client/**'
       - '.github/workflows/build-ios-unsigned-ipa.yml'
@@ -19,8 +17,7 @@ concurrency:
 
 jobs:
   build-ios-unsigned-ipa:
-    name: Build unsigned iOS IPA with Xcode 27
-    # GitHub's Xcode 27 image is the macOS 27 / Apple Silicon runner image.
+    name: Build and validate unsigned iOS IPA
     runs-on: xcode-27
     timeout-minutes: 45
 
@@ -36,6 +33,7 @@ jobs:
           xcodebuild -list -project ios-client/SimBridge.xcodeproj
 
       - name: Build for physical iPhone (unsigned)
+        shell: bash
         run: |
           set -euo pipefail
           DERIVED_DATA="$RUNNER_TEMP/SimBridgeDerivedData"
@@ -52,21 +50,45 @@ jobs:
             build
 
           APP_PATH="$DERIVED_DATA/Build/Products/Release-iphoneos/SimBridge.app"
-          test -d "$APP_PATH"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
+          test -d "$APP_PATH" || { echo 'ERROR: SimBridge.app was not produced'; exit 1; }
+
+          INFO_PLIST="$APP_PATH/Info.plist"
+          test -f "$INFO_PLIST" || { echo 'ERROR: Info.plist is missing'; exit 1; }
+          plutil -lint "$INFO_PLIST"
+
+          EXECUTABLE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO_PLIST")
+          test -n "$EXECUTABLE_NAME" || { echo 'ERROR: CFBundleExecutable is empty'; exit 1; }
+          EXECUTABLE_PATH="$APP_PATH/$EXECUTABLE_NAME"
+          test -f "$EXECUTABLE_PATH" || { echo "ERROR: Bundle executable not found: $EXECUTABLE_PATH"; ls -la "$APP_PATH"; exit 1; }
+          test -x "$EXECUTABLE_PATH" || { echo "ERROR: Bundle executable is not executable: $EXECUTABLE_PATH"; exit 1; }
+
+          echo "Validated bundle executable: $EXECUTABLE_NAME"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST"
 
           IPA_ROOT="$RUNNER_TEMP/ipa-root"
+          rm -rf "$IPA_ROOT"
           mkdir -p "$IPA_ROOT/Payload"
           /usr/bin/ditto "$APP_PATH" "$IPA_ROOT/Payload/SimBridge.app"
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$IPA_ROOT/Payload" "$GITHUB_WORKSPACE/SIMBridge-unsigned.ipa"
           test -s "$GITHUB_WORKSPACE/SIMBridge-unsigned.ipa"
-          unzip -l "$GITHUB_WORKSPACE/SIMBridge-unsigned.ipa" | head -40
 
-      - name: Upload unsigned IPA
+          # Validate the actual IPA payload, not just the build output.
+          VALIDATE_DIR="$RUNNER_TEMP/ipa-validate"
+          mkdir -p "$VALIDATE_DIR"
+          /usr/bin/ditto -x -k "$GITHUB_WORKSPACE/SIMBridge-unsigned.ipa" "$VALIDATE_DIR"
+          PACKAGED_APP="$VALIDATE_DIR/Payload/SimBridge.app"
+          test -d "$PACKAGED_APP"
+          plutil -lint "$PACKAGED_APP/Info.plist"
+          PACKAGED_EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PACKAGED_APP/Info.plist")
+          test -f "$PACKAGED_APP/$PACKAGED_EXEC"
+          test -x "$PACKAGED_APP/$PACKAGED_EXEC"
+          echo "IPA payload validated: Payload/SimBridge.app/$PACKAGED_EXEC"
+
+      - name: Upload validated unsigned IPA
         uses: actions/upload-artifact@v7
         with:
-          name: SIMBridge-iOS-unsigned-IPA
+          name: SIMBridge-iOS-unsigned-IPA-validated
           path: SIMBridge-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
