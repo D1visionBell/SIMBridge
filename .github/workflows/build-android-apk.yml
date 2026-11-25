@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build-debug-apk:
-    name: Build debug APK (API 37)
+    name: Build debug APK (Android API 37)
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -36,10 +36,36 @@ jobs:
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK Platform 37 and Build Tools
+      - name: Install Android 17 SDK Platform and Build Tools
+        shell: bash
         run: |
-          sdkmanager --install "platforms;android-37" "build-tools;36.0.0" "platform-tools"
-          sdkmanager --list_installed
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" ]]; then
+            echo "ANDROID_HOME and ANDROID_SDK_ROOT are both unset" >&2
+            exit 1
+          fi
+
+          echo "Android SDK root: $SDK_ROOT"
+          echo "Available Android 37 packages before install:"
+          sdkmanager --list | grep -E 'platforms;android-37|build-tools;36\.0\.0' || true
+
+          # Android 17 API 37 is published by sdkmanager as package 37.0.
+          sdkmanager --sdk_root="$SDK_ROOT" --install \
+            "platforms;android-37.0" \
+            "build-tools;36.0.0" \
+            "platform-tools"
+
+          # AGP resolves compileSdk = 37 to platforms/android-37.
+          # The SDK package is installed as platforms/android-37.0, so add
+          # a compatibility symlink without copying or modifying SDK files.
+          if [[ -d "$SDK_ROOT/platforms/android-37.0" && ! -e "$SDK_ROOT/platforms/android-37" ]]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+
+          test -f "$SDK_ROOT/platforms/android-37/android.jar"
+          echo "Installed SDK packages:"
+          sdkmanager --sdk_root="$SDK_ROOT" --list_installed
 
       - name: Set up Gradle 9.3.1 (required by AGP 9.1.1)
         uses: gradle/actions/setup-gradle@v6
