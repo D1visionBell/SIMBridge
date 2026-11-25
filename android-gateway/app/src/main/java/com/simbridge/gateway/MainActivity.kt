@@ -20,11 +20,28 @@ import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
     private var permissionStatusState: androidx.compose.runtime.MutableState<String>? = null
     private var activeSimsState: androidx.compose.runtime.MutableState<List<ActiveSimInfo>>? = null
+    private var pendingStartAfterPermission = false
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { result ->
         permissionStatusState?.value = permissionSummary()
         activeSimsState?.value = SimRepository(this).activeSubscriptions()
+
+        if (pendingStartAfterPermission) {
+            pendingStartAfterPermission = false
+            val requiredGranted = requiredPermissions().all { permission ->
+                ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+            }
+            if (requiredGranted) {
+                startGatewayService()
+            } else {
+                val denied = result.filter { (permission, granted) ->
+                    !granted && permission in requiredPermissions()
+                }.keys.joinToString()
+                GatewayRuntimeState.failed("مجوزهای ضروری اعطا نشدند: ${denied.ifBlank { "SMS و وضعیت تلفن" }}")
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,47 +51,78 @@ class MainActivity : ComponentActivity() {
             val activeSims = remember { mutableStateOf(SimRepository(this).activeSubscriptions()) }
             permissionStatusState = permissionStatus
             activeSimsState = activeSims
+
+            // Reading these snapshot states makes the screen react to service/server callbacks.
+            val gatewayStatus = GatewayRuntimeState.status
+            val gatewayAddresses = GatewayRuntimeState.addresses
+            val gatewayError = GatewayRuntimeState.lastError
+
             MaterialTheme {
                 GatewayHome(
                     onGrant = { requestRequiredPermissions() },
                     onStart = { startGateway() },
-                    onStop = { stopService(Intent(this, GatewayForegroundService::class.java)) },
+                    onStop = { stopGateway() },
                     onRefreshSims = { activeSims.value = SimRepository(this).activeSubscriptions() },
+                    onRefreshNetwork = { GatewayRuntimeState.refreshAddresses() },
                     activeSims = activeSims.value,
                     pairingToken = GatewayPreferences(this).getOrCreatePairingToken(),
-                    permissionStatus = permissionStatus.value
+                    permissionStatus = permissionStatus.value,
+                    gatewayStatus = gatewayStatus,
+                    gatewayAddresses = gatewayAddresses,
+                    gatewayError = gatewayError
                 )
             }
         }
     }
 
+    private fun requiredPermissions(): List<String> = listOf(
+        Manifest.permission.RECEIVE_SMS,
+        Manifest.permission.SEND_SMS,
+        Manifest.permission.READ_PHONE_STATE
+    )
+
     private fun requestRequiredPermissions() {
         val permissions = buildList {
-            add(Manifest.permission.RECEIVE_SMS)
-            add(Manifest.permission.SEND_SMS)
-            add(Manifest.permission.READ_PHONE_STATE)
+            addAll(requiredPermissions())
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        }.toTypedArray()
+        }.distinct().toTypedArray()
         permissionLauncher.launch(permissions)
     }
 
     private fun permissionSummary(): String {
-        val names = listOf(
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.READ_PHONE_STATE
-        )
-        val granted = names.count { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+        val names = requiredPermissions()
+        val granted = names.count {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
         return "$granted از ${names.size} مجوز اصلی اعطا شده است"
     }
 
     private fun startGateway() {
-        val required = listOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS)
-        if (required.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
+        val missing = requiredPermissions().filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            pendingStartAfterPermission = true
             requestRequiredPermissions()
             return
         }
-        ContextCompat.startForegroundService(this, Intent(this, GatewayForegroundService::class.java))
+        startGatewayService()
+    }
+
+    private fun startGatewayService() {
+        GatewayRuntimeState.starting()
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, GatewayForegroundService::class.java)
+            )
+        } catch (error: Exception) {
+            GatewayRuntimeState.failed(error.localizedMessage ?: error.javaClass.simpleName)
+        }
+    }
+
+    private fun stopGateway() {
+        stopService(Intent(this, GatewayForegroundService::class.java))
     }
 }
 
@@ -84,9 +132,13 @@ private fun GatewayHome(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onRefreshSims: () -> Unit,
+    onRefreshNetwork: () -> Unit,
     activeSims: List<ActiveSimInfo>,
     pairingToken: String,
-    permissionStatus: String
+    permissionStatus: String,
+    gatewayStatus: String,
+    gatewayAddresses: List<String>,
+    gatewayError: String
 ) {
     var disclosed by remember { mutableStateOf(false) }
     Column(
@@ -95,6 +147,7 @@ private fun GatewayHome(
     ) {
         Text("SIMBridge Gateway", style = MaterialTheme.typography.headlineMedium)
         Text("Android 14+ • compile API 37 • target API 36 • Local Wi-Fi bridge")
+
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("اطلاع‌رسانی و رضایت", style = MaterialTheme.typography.titleMedium)
@@ -105,6 +158,7 @@ private fun GatewayHome(
                 }
             }
         }
+
         Text(permissionStatus, style = MaterialTheme.typography.bodyMedium)
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -141,18 +195,51 @@ private fun GatewayHome(
                 )
             }
         }
+
         Button(onClick = onGrant, enabled = disclosed, modifier = Modifier.fillMaxWidth()) {
             Text("درخواست مجوزهای SMS و وضعیت تماس")
         }
         Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("شروع Gateway") }
         OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("توقف Gateway") }
+
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Pairing Token — فقط برای تست محلی", style = MaterialTheme.typography.titleMedium)
-                Text(pairingToken, style = MaterialTheme.typography.bodyLarge)
-                Text("پورت: 8765 • در نسخه فعلی، گوشی آیفون و اندروید باید روی یک Hotspot باشند.")
+                Text("وضعیت Gateway", style = MaterialTheme.typography.titleMedium)
+                Text(gatewayStatus, style = MaterialTheme.typography.titleSmall)
+                if (gatewayError.isNotBlank()) {
+                    Text("جزئیات خطا: $gatewayError", color = MaterialTheme.colorScheme.error)
+                }
+                Text("آدرس‌های شبکه این گوشی:", style = MaterialTheme.typography.bodyMedium)
+                if (gatewayAddresses.isEmpty()) {
+                    Text(
+                        "هنوز آدرس IPv4 پیدا نشده است. ابتدا Hotspot را روشن کنید، سپس Gateway را شروع یا آدرس شبکه را تازه‌سازی کنید.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    gatewayAddresses.forEach { address ->
+                        Text(address, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                OutlinedButton(onClick = onRefreshNetwork, modifier = Modifier.fillMaxWidth()) {
+                    Text("تازه‌سازی آدرس‌های شبکه")
+                }
+                Text("پورت WebSocket: 8765", style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text("تماس: این نسخه فقط وضعیت تماس و اسلات را گزارش می‌کند. پاسخ/رد و صدای تماس از آیفون فعال نیست.", color = MaterialTheme.colorScheme.error)
+
+        ElevatedCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("اتصال آیفون", style = MaterialTheme.typography.titleMedium)
+                Text("اتصال Wi-Fi به‌تنهایی کافی نیست. برنامه SIMBridge آیفون را جداگانه نصب و باز کنید؛ یکی از IPهای محلی Wi-Fi/Hotspot بالا را همراه پورت 8765 و Pairing Token وارد کنید و در آیفون روی Connect بزنید.")
+                Text("Pairing Token — فقط برای تست محلی", style = MaterialTheme.typography.titleSmall)
+                Text(pairingToken, style = MaterialTheme.typography.bodyLarge)
+                Text("تا وقتی کلاینت آیفون متصل نشده باشد، رویداد تماس یا پیام به آیفون نمی‌رسد.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text(
+            "تماس: این نسخه فقط وضعیت تماس و اسلات را به کلاینت متصل گزارش می‌کند. رابط تماس بومی آیفون، پاسخ/رد تماس و انتقال صدای مکالمه هنوز پیاده‌سازی نشده است.",
+            color = MaterialTheme.colorScheme.error
+        )
     }
 }

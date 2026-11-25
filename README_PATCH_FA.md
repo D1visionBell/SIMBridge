@@ -1,3 +1,47 @@
-# SIMBridge Patch 0.1.4-dev
+# اصلاح شروع Gateway و نمایش اتصال – SIMBridge 0.1.4-dev
 
-این بسته فقط Workflow ساخت APK را اصلاح می‌کند. فایل `.github/workflows/build-android-apk.yml` را در مسیر مشابه Repository جایگزین کنید. جزئیات در `docs/SDK37_PACKAGE_NAME_FIX_FA.md` آمده است.
+## مشکل‌هایی که این Patch برطرف می‌کند
+
+- کلیک «شروع Gateway» اکنون در صفحه وضعیت قابل مشاهده دارد.
+- اگر مجوزهای ضروری SMS یا READ_PHONE_STATE ناقص باشند، درخواست می‌شوند و پس از اعطای آن‌ها شروع سرویس ادامه پیدا می‌کند.
+- آدرس‌های IPv4 رابط‌های شبکه، با اولویت رابط‌های Wi-Fi/Hotspot، در صفحه نمایش داده می‌شوند.
+- خطاهای راه‌اندازی سرویس و WebSocket در وضعیت برنامه و Logcat ثبت می‌شوند.
+- راهنمای واضح اتصال کلاینت iPhone، IP، پورت 8765 و Pairing Token نمایش داده می‌شود.
+- نسخه اپ به 0.1.4-dev و versionCode به 4 افزایش یافته است.
+
+## نصب Patch روی Repository موجود
+
+محتویات ZIP را در ریشه Repository روی فایل‌های هم‌نام کپی و جایگزین کنید. مسیرها باید از ریشه مخزن شروع شوند:
+
+- `android-gateway/app/...`
+- `.github/workflows/build-android-apk.yml`
+
+سپس Commit و Push کنید و از Actions، Artifact جدید `SIMBridge-debug-APK-api37` را دریافت کنید.
+
+## روش تست A54
+
+1. Hotspot اندروید را روشن کنید.
+2. SIMBridge را باز کنید و مجوزهای RECEIVE_SMS، SEND_SMS و READ_PHONE_STATE را بدهید.
+3. «شروع Gateway» را بزنید. باید وضعیت «Gateway فعال است · پورت 8765» ظاهر شود.
+4. بخش «آدرس‌های شبکه این گوشی» را بررسی کنید. IP رابط Wi-Fi/Hotspot را یادداشت کنید؛ IP مربوط به rmnet/شبکه موبایل را برای iPhone انتخاب نکنید.
+5. برنامه Native آیفون باید جداگانه روی iPhone نصب و اجرا شود. در آن Host/IP، پورت 8765 و Pairing Token اندروید را وارد و Connect را بزنید.
+6. پس از نمایش Connected، یک تماس ورودی به سیم‌کارت A54 برقرار کنید. در نسخه فعلی فقط `RINGING` در فیلد Call state کلاینت iPhone گزارش می‌شود.
+
+## محدودیت‌های این نسخه
+
+- اتصال به Hotspot به‌تنهایی کلاینت iPhone را متصل نمی‌کند.
+- این Patch برنامه iOS را Build یا نصب نمی‌کند؛ ساخت و نصب آن به Xcode روی macOS و امضای معتبر نیاز دارد.
+- نسخه فعلی تماس سلولی را به Phone آیفون منتقل نمی‌کند و صدای تماس یا پاسخ/رد از آیفون را ندارد.
+- برای پیامک، رویدادهای جدید `SMS_RECEIVED` در نسخه آزمایشی استفاده می‌شوند؛ تشخیص سیم دریافت‌کننده باید روی Firmware واقعی تأیید شود.
+- ارتباط WebSocket فعلی برای توسعه محلی است و TLS ندارد؛ برای انتشار عمومی قابل قبول نیست.
+
+## عیب‌یابی تکمیلی
+
+در صورت نمایش خطا، گوشی را با USB وصل کنید و اجرا کنید:
+
+```powershell
+adb logcat -c
+adb logcat -s SIMBridgeGateway SIMBridgeWebSocket AndroidRuntime ActivityManager
+```
+
+سپس Gateway را شروع کنید و خروجی را ذخیره کنید. قبل از انتشار عمومی، Pairing و ارتباط باید با TLS و کنترل دسترسی production تکمیل شوند.
