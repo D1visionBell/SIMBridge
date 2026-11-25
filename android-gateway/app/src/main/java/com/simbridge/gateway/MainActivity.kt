@@ -94,7 +94,7 @@ private fun GatewayHome(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("SIMBridge Gateway", style = MaterialTheme.typography.headlineMedium)
-        Text("Android 14+ • target API 36 • Local Wi-Fi bridge")
+        Text("Android 14+ • compile API 37 • target API 36 • Local Wi-Fi bridge")
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("اطلاع‌رسانی و رضایت", style = MaterialTheme.typography.titleMedium)
