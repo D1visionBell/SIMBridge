@@ -53,3 +53,7 @@ SIMBridge/
 - خروجی فعلی Debug APK است، نه Release امضاشده برای Google Play.
 - موفقیت Build فقط کامپایل را تأیید می‌کند؛ تشخیص دو Subscription، دریافت/ارسال SMS و سازگاری واقعی A54/A53 باید روی دستگاه‌ها جداگانه آزمایش شود.
 - تا زمان تکمیل TLS، سیاست مجوزهای SMS و بررسی امنیتی، این نسخه را فقط برای تست محلی استفاده کنید.
+
+## ساخت iOS از Windows با GitHub Actions
+
+راهنمای کامل ساخت IPA بدون امضا و نصب شخصی با Apple ID رایگان در فایل `README_IOS_WINDOWS_FA.md` قرار دارد. Workflow مربوط به iOS: `.github/workflows/build-ios-unsigned-ipa.yml`.
