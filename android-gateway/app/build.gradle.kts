@@ -1,27 +1,30 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.simbridge.gateway"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.simbridge.gateway"
         minSdk = 34
+        // Keep targetSdk at 36 for this development build. compileSdk and targetSdk are independent.
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.2-dev"
+        versionCode = 3
+        versionName = "0.1.3-dev"
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    // AGP 9 built-in Kotlin defaults its JVM target to compileOptions.targetCompatibility.
 }
 
 dependencies {
