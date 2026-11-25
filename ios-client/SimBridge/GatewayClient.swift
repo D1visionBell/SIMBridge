@@ -16,6 +16,7 @@ final class GatewayClient: ObservableObject {
     private var task: URLSessionWebSocketTask?
     private var session: URLSession?
     private var pairingToken = ""
+    private var authenticationRequested = false
     private var requestCallbacks: [String: (Bool, String)] = [:]
 
     func connect(host: String, token: String) {
@@ -26,15 +27,21 @@ final class GatewayClient: ObservableObject {
             return
         }
         pairingToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !pairingToken.isEmpty else {
+            status = "Pairing token is empty"
+            return
+        }
+        authenticationRequested = false
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15
         let newSession = URLSession(configuration: config)
         session = newSession
         let socket = newSession.webSocketTask(with: url)
         task = socket
-        status = "Connecting…"
+        status = "Connecting to Android Gateway…"
         socket.resume()
-        sendRaw(["type": "AUTH", "token": pairingToken])
+        // Wait for the server's PAIRING_REQUIRED frame before sending AUTH.
+        // This avoids racing an authentication frame ahead of WebSocket establishment.
         Task { await receiveLoop() }
     }
 
@@ -44,6 +51,7 @@ final class GatewayClient: ObservableObject {
         session?.invalidateAndCancel()
         session = nil
         isConnected = false
+        authenticationRequested = false
         status = "Disconnected"
     }
 
@@ -97,6 +105,11 @@ final class GatewayClient: ObservableObject {
               let type = root["type"] as? String else { return }
 
         switch type {
+        case "PAIRING_REQUIRED":
+            guard !authenticationRequested else { return }
+            authenticationRequested = true
+            status = "Gateway found; authenticating…"
+            sendRaw(["type": "AUTH", "token": pairingToken])
         case "AUTH_OK":
             isConnected = true
             status = "Connected to Android Gateway"

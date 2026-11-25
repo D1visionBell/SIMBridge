@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var gateway: GatewayClient
-    @State private var host = "192.168.43.1"
+    @State private var host = ""
     @State private var token = ""
     @State private var selectedSIM = -1
     @State private var recipient = ""
@@ -12,17 +12,19 @@ struct ContentView: View {
         NavigationStack {
             List {
                 Section("Android Gateway") {
-                    TextField("Android hotspot IP", text: $host)
+                    TextField("Android hotspot IP (e.g. 10.101.25.230)", text: $host)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.numbersAndPunctuation)
                     SecureField("Pairing token", text: $token)
                     HStack {
                         Button("Connect") { gateway.connect(host: host, token: token) }
-                            .disabled(host.isEmpty || token.isEmpty)
+                            .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         Spacer()
                         Button("Disconnect", role: .destructive) { gateway.disconnect() }
                     }
                     Label(gateway.status, systemImage: gateway.isConnected ? "checkmark.circle.fill" : "wifi.slash")
+                    Text("آدرس IP را از بخش Router در جزئیات Wi-Fi آیفون یا از رابط Wi-Fi/Hotspot در اندروید وارد کنید. پورت 8765 به‌صورت خودکار استفاده می‌شود.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Text("Call state: \(gateway.callState)").font(.footnote).foregroundStyle(.secondary)
                 }
 
