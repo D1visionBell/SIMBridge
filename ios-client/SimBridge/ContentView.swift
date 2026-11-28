@@ -20,10 +20,20 @@ struct ContentView: View {
                         .keyboardType(.numbersAndPunctuation)
                     SecureField("Pairing token", text: $token)
                     HStack {
-                        Button("Connect") { gateway.connect(host: host, token: token) }
-                            .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        Spacer()
-                        Button("Disconnect", role: .destructive) { gateway.disconnect(reason: "disconnect-button") }
+                        if gateway.isConnected {
+                            Label("Connected", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                            Spacer()
+                            Button("Disconnect", role: .destructive) { gateway.disconnect() }
+                        } else if gateway.isConnecting {
+                            ProgressView()
+                            Text("Connecting…")
+                            Spacer()
+                            Button("Cancel", role: .destructive) { gateway.cancelConnection() }
+                        } else {
+                            Button("Connect") { gateway.connect(host: host, token: token) }
+                                .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
                     }
                     Label(gateway.status, systemImage: gateway.isConnected ? "checkmark.circle.fill" : "wifi.slash")
                     Text("آدرس IP را از بخش Router در جزئیات Wi-Fi آیفون یا از رابط Wi-Fi/Hotspot در اندروید وارد کنید. پورت 8765 به‌صورت خودکار استفاده می‌شود.")

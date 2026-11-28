@@ -1,7 +1,7 @@
 {
   "project": "SIMBridge",
-  "version": "0.1.5-diagnostic",
-  "status": "diagnostic build for investigating iOS WebSocket cancellation and Android authentication lifecycle",
+  "version": "0.1.7-connection-state-fix",
+  "status": "iOS connection-state fix; Xcode build must be verified in GitHub Actions",
   "required_android_targets": [
     {
       "model": "SM-A536E/DS",
@@ -44,5 +44,11 @@
     "iOS send/receive NSError domain and code plus WebSocket close code/reason",
     "connection-generation guard to ignore callbacks from replaced sockets",
     "Android WebSocket open/frame/auth/close logs without logging pairing token"
+  ],
+  "ios_changes": [
+    "Separate reconnect cleanup from user-requested disconnect",
+    "Show Connect only while disconnected, Cancel only while connecting, and Disconnect only after AUTH_OK",
+    "Track isConnecting independently and log connection state transitions",
+    "Separate cancel-button and disconnect-button diagnostics reasons"
   ]
 }

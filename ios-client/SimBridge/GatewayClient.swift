@@ -3,7 +3,8 @@ import Combine
 
 @MainActor
 final class GatewayClient: ObservableObject {
-    @Published var isConnected = false
+    @Published private(set) var isConnected = false
+    @Published private(set) var isConnecting = false
     @Published var status = "Disconnected"
     @Published var messages: [BridgeMessage] = []
     @Published var sims: [SimInfo] = []
@@ -21,9 +22,10 @@ final class GatewayClient: ObservableObject {
     private var activeConnectionID: UUID?
 
     func connect(host: String, token: String) {
-        disconnect(reason: "connect-reset")
+        // Replacing an old socket must never go through the user-facing Disconnect path.
+        cleanupForReconnect()
         diagnostics.removeAll()
-        record("BUILD MARKER: SIMBridge disconnect-trace diagnostic")
+        record("BUILD MARKER: SIMBridge connection-state-fix 0.1.7")
 
         let cleanedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedHost.isEmpty,
@@ -44,6 +46,8 @@ final class GatewayClient: ObservableObject {
         let connectionID = UUID()
         activeConnectionID = connectionID
         authenticationRequested = false
+        isConnected = false
+        isConnecting = true
 
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
@@ -54,28 +58,57 @@ final class GatewayClient: ObservableObject {
         let socket = newSession.webSocketTask(with: url)
         task = socket
         status = "Connecting to Android Gateway…"
+        record("STATUS Disconnected -> Connecting to Android Gateway…")
         record("CONNECT start host=\(cleanedHost) port=8765 id=\(shortID(connectionID))")
         socket.resume()
         record("WebSocket task resumed state=\(socket.state.rawValue)")
         Task { await receiveLoop(socket: socket, connectionID: connectionID) }
     }
 
-    func disconnect(reason: String = "unspecified") {
+    /// Called only by the explicit Disconnect button after authentication.
+    func disconnect() {
+        closeConnection(reason: "disconnect-button", finalStatus: "Disconnected")
+    }
+
+    /// Cancels an in-progress handshake; kept separate from Disconnect.
+    func cancelConnection() {
+        guard isConnecting else { return }
+        closeConnection(reason: "cancel-button", finalStatus: "Connection attempt cancelled")
+    }
+
+    private func cleanupForReconnect() {
         if let oldTask = task {
-            let caller = Thread.callStackSymbols.prefix(10).joined(separator: " | ")
-            record("DISCONNECT requested reason=\(reason) state=\(oldTask.state.rawValue) closeCode=\(oldTask.closeCode.rawValue)")
-            record("DISCONNECT caller stack: \(caller)")
+            record("RECONNECT cleanup oldTaskState=\(oldTask.state.rawValue)")
             oldTask.cancel(with: .goingAway, reason: nil)
-        } else {
-            record("DISCONNECT called reason=\(reason) with no active task")
         }
         activeConnectionID = nil
         task = nil
         session?.invalidateAndCancel()
         session = nil
         isConnected = false
+        isConnecting = false
         authenticationRequested = false
-        status = "Disconnected"
+    }
+
+    private func closeConnection(reason: String, finalStatus: String) {
+        guard task != nil || session != nil || isConnecting || isConnected else {
+            record("CLOSE ignored reason=\(reason): no active connection")
+            return
+        }
+        let oldTask = task
+        let caller = Thread.callStackSymbols.prefix(8).joined(separator: " | ")
+        record("CLOSE requested reason=\(reason) state=\(oldTask?.state.rawValue ?? -1) closeCode=\(oldTask?.closeCode.rawValue ?? -1)")
+        record("CLOSE caller stack: \(caller)")
+        oldTask?.cancel(with: .goingAway, reason: nil)
+        activeConnectionID = nil
+        task = nil
+        session?.invalidateAndCancel()
+        session = nil
+        isConnected = false
+        isConnecting = false
+        authenticationRequested = false
+        status = finalStatus
+        record("STATUS -> \(finalStatus)")
     }
 
     func sendSMS(to: String, body: String, subscriptionId: Int) {
@@ -144,7 +177,9 @@ final class GatewayClient: ObservableObject {
                 let closeReason = socket.closeReason.flatMap { String(data: $0, encoding: .utf8) } ?? ""
                 record("RECEIVE failed domain=\(nsError.domain) code=\(nsError.code) desc=\(nsError.localizedDescription) taskState=\(socket.state.rawValue) closeCode=\(socket.closeCode.rawValue) closeReason=\(closeReason)")
                 isConnected = false
+                isConnecting = false
                 status = "Connection closed: \(nsError.localizedDescription) [\(nsError.domain):\(nsError.code)]"
+                record("STATUS -> \(status)")
                 return
             }
         }
@@ -172,7 +207,9 @@ final class GatewayClient: ObservableObject {
             sendRaw(["type": "AUTH", "token": pairingToken])
         case "AUTH_OK":
             isConnected = true
+            isConnecting = false
             status = "Connected to Android Gateway"
+            record("STATUS -> Connected to Android Gateway")
             record("AUTH accepted by Android")
             sendRaw(["type": "SIM_LIST_REQUEST"])
         case "SIM_LIST":
