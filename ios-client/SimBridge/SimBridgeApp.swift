@@ -3,7 +3,7 @@ import UIKit
 import UserNotifications
 
 @MainActor
-final class SimBridgeAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+final class SimBridgeAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
