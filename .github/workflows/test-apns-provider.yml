@@ -1,0 +1,27 @@
+name: Validate SIMBridge APNs Provider
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'push-provider/**'
+      - '.github/workflows/test-apns-provider.yml'
+  pull_request:
+    paths:
+      - 'push-provider/**'
+      - '.github/workflows/test-apns-provider.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Validate provider syntax
+        run: node --check push-provider/server.mjs
