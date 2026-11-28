@@ -19,6 +19,8 @@ object GatewayRuntimeState {
         private set
     var lastError by mutableStateOf("")
         private set
+    var bleStatus by mutableStateOf("آماده‌به‌کار نیست")
+        private set
 
     private fun onMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
@@ -40,6 +42,8 @@ object GatewayRuntimeState {
         addresses = GatewayNetworkInfo.localIpv4Addresses()
     }
 
+    fun updateBleStatus(message: String) = onMain { bleStatus = message }
+
     fun failed(message: String) = onMain {
         status = "خطا در راه‌اندازی Gateway"
         lastError = message
@@ -48,6 +52,7 @@ object GatewayRuntimeState {
     fun stopped() = onMain {
         status = "متوقف"
         addresses = emptyList()
+        bleStatus = "متوقف"
     }
 }
 

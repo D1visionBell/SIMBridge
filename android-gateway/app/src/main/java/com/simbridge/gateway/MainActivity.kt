@@ -72,7 +72,8 @@ class MainActivity : ComponentActivity() {
                     permissionStatus = permissionStatus.value,
                     gatewayStatus = gatewayStatus,
                     gatewayAddresses = gatewayAddresses,
-                    gatewayError = gatewayError
+                    gatewayError = gatewayError,
+                    bleStatus = GatewayRuntimeState.bleStatus
                 )
             }
         }
@@ -84,9 +85,16 @@ class MainActivity : ComponentActivity() {
         Manifest.permission.READ_PHONE_STATE
     )
 
+    private fun bluetoothRuntimePermissions(): List<String> = if (Build.VERSION.SDK_INT >= 31) {
+        listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
+    } else {
+        emptyList()
+    }
+
     private fun requestRequiredPermissions() {
         val permissions = buildList {
             addAll(requiredPermissions())
+            addAll(bluetoothRuntimePermissions())
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.distinct().toTypedArray()
         permissionLauncher.launch(permissions)
@@ -97,14 +105,20 @@ class MainActivity : ComponentActivity() {
         val granted = names.count {
             ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
         }
-        return "$granted از ${names.size} مجوز اصلی اعطا شده است"
+        val bluetoothGranted = bluetoothRuntimePermissions().all {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+        return "$granted از ${names.size} مجوز اصلی اعطا شده است · Bluetooth: ${if (bluetoothGranted) "مجاز" else "نیازمند مجوز"}"
     }
 
     private fun startGateway() {
-        val missing = requiredPermissions().filter {
+        val requiredMissing = requiredPermissions().filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (missing.isNotEmpty()) {
+        val bluetoothMissing = bluetoothRuntimePermissions().filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (requiredMissing.isNotEmpty() || bluetoothMissing.isNotEmpty()) {
             pendingStartAfterPermission = true
             requestRequiredPermissions()
             return
@@ -144,7 +158,8 @@ private fun GatewayHome(
     permissionStatus: String,
     gatewayStatus: String,
     gatewayAddresses: List<String>,
-    gatewayError: String
+    gatewayError: String,
+    bleStatus: String
 ) {
     var disclosed by remember { mutableStateOf(false) }
     var providerUrl by remember { mutableStateOf(pushProviderUrl) }
@@ -154,7 +169,7 @@ private fun GatewayHome(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("SIMBridge Gateway", style = MaterialTheme.typography.headlineMedium)
-        Text("Android 14+ • compile API 37 • target API 36 • Local Wi-Fi bridge")
+        Text("Android 14+ • SMS: WebSocket/Wi-Fi • BLE: iTell compatibility probe")
 
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -205,7 +220,7 @@ private fun GatewayHome(
         }
 
         Button(onClick = onGrant, enabled = disclosed, modifier = Modifier.fillMaxWidth()) {
-            Text("درخواست مجوزهای SMS و وضعیت تماس")
+            Text("درخواست مجوزهای SMS، تماس و Bluetooth")
         }
         Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("شروع Gateway") }
         OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("توقف Gateway") }
@@ -232,7 +247,11 @@ private fun GatewayHome(
                 OutlinedButton(onClick = onRefreshNetwork, modifier = Modifier.fillMaxWidth()) {
                     Text("تازه‌سازی آدرس‌های شبکه")
                 }
-                Text("پورت WebSocket: 8765", style = MaterialTheme.typography.bodySmall)
+                Text("پورت WebSocket پیامک: 8765", style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
+                Text("Bluetooth / iTell compatibility probe", style = MaterialTheme.typography.titleSmall)
+                Text(bleStatus, style = MaterialTheme.typography.bodyMedium)
+                Text("این تست فقط کشف سرویس، اتصال GATT و اندازه پیام‌های اولیه را ثبت می‌کند؛ احراز هویت اختصاصی iTell یا انتقال صدا را انجام نمی‌دهد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

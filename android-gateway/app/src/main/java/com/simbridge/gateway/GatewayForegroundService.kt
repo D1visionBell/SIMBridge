@@ -8,12 +8,15 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
 class GatewayForegroundService : Service() {
     private var server: GatewayWebSocketServer? = null
     private var callMonitor: CallStateMonitor? = null
+    private var bleProbe: ItellBleCompatibilityProbe? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -28,17 +31,21 @@ class GatewayForegroundService : Service() {
                 .build()
 
             if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
-                )
+                val bluetoothReady =
+                    ContextCompat.checkSelfPermission(this, android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
+                    ContextCompat.checkSelfPermission(this, android.Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+                var foregroundTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+                if (bluetoothReady) {
+                    foregroundTypes = foregroundTypes or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                }
+                startForeground(NOTIFICATION_ID, notification, foregroundTypes)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
 
             server = GatewayWebSocketServer(applicationContext).also { it.start() }
             callMonitor = CallStateMonitor(applicationContext).also { it.start() }
+            bleProbe = ItellBleCompatibilityProbe(applicationContext).also { it.start() }
             Log.i(TAG, "SIMBridge gateway service created; WebSocket server start requested")
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start SIMBridge gateway", error)
@@ -50,6 +57,8 @@ class GatewayForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
+        bleProbe?.stop()
+        bleProbe = null
         callMonitor?.stop()
         server?.dispose()
         server = null

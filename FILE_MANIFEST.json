@@ -1,7 +1,7 @@
 {
   "project": "SIMBridge",
-  "version": "0.1.7-connection-state-fix",
-  "status": "iOS connection-state fix; Xcode build must be verified in GitHub Actions",
+  "version": "0.1.9-itell-ble-compat-probe",
+  "status": "Android GATT diagnostic probe for iTell interoperability; Android SDK build must be verified in GitHub Actions",
   "required_android_targets": [
     {
       "model": "SM-A536E/DS",
@@ -27,15 +27,19 @@
   "ios_deployment_target": 27,
   "root_required": false,
   "limitations": [
-    "No cellular call audio bridge",
-    "No remote answer/reject of carrier calls",
-    "SMS subscription attribution must be verified on both Samsung builds",
+    "No authenticated iTell pairing handshake or server certificate interoperability",
+    "No cellular call audio bridge in SIMBridge",
+    "No remote answer/reject/dial implementation in SIMBridge",
+    "No Opus audio transport implementation in SIMBridge",
+    "No VPN/PAC proxy relay implementation in SIMBridge",
+    "SMS remains on development WebSocket over local Wi-Fi and is preserved",
     "WebSocket is development-only and not production TLS",
     "Background iOS delivery needs a push design and internet access"
   ],
   "test_documents": [
     "docs/DEVICE_COMPATIBILITY_MATRIX_FA.md",
-    "docs/DEVICE_TEST_PLAN_FA.md"
+    "docs/DEVICE_TEST_PLAN_FA.md",
+    "docs/ITELL_APK_ANALYSIS_AND_PROBE_FA.md"
   ],
   "device_test_update": "A54 two physical SIMs confirmed at modem level; app-level SubscriptionManager diagnostics added",
   "build_fix": "AGP 9.1.1 / Gradle 9.3.1 / compileSdk 37",
@@ -43,7 +47,11 @@
     "iOS connection event log visible in app",
     "iOS send/receive NSError domain and code plus WebSocket close code/reason",
     "connection-generation guard to ignore callbacks from replaced sockets",
-    "Android WebSocket open/frame/auth/close logs without logging pairing token"
+    "Android WebSocket open/frame/auth/close logs without logging pairing token",
+    "Add GATT server probe using observed iTell service and two characteristic UUIDs",
+    "Add Android 12+ BLUETOOTH_CONNECT and BLUETOOTH_ADVERTISE runtime permission flow",
+    "Use connectedDevice foreground-service type only when Bluetooth permissions are granted",
+    "Log BLE advertising, connection, MTU, CCCD subscription and initial write metadata; do not log raw payloads"
   ],
   "ios_changes": [
     "Separate reconnect cleanup from user-requested disconnect",
