@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import Security
 
 @MainActor
 final class GatewayClient: ObservableObject {
@@ -10,9 +11,27 @@ final class GatewayClient: ObservableObject {
     @Published var sims: [SimInfo] = []
     @Published var callState = "—"
     @Published var diagnostics: [String] = []
+    @Published private(set) var savedHost = ""
+    @Published private(set) var savedToken = ""
+    @Published private(set) var reconnectEnabled = false
 
     init() {
         messages = IOSMessageStore.load()
+        savedHost = keychainRead(account: "gateway-host") ?? ""
+        savedToken = keychainRead(account: "gateway-token") ?? ""
+        shouldAutoReconnect = UserDefaults.standard.bool(forKey: "simbridge.autoReconnect")
+        reconnectEnabled = shouldAutoReconnect
+        apnsObserver = NotificationCenter.default.addObserver(forName: .simBridgeAPNSTokenUpdated, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.registerAPNSTokenIfConnected() }
+        }
+    }
+
+    private func registerAPNSTokenIfConnected() {
+        guard isConnected,
+              let deviceToken = UserDefaults.standard.string(forKey: "simbridge.apns.deviceToken"),
+              !deviceToken.isEmpty else { return }
+        sendRaw(["type": "APNS_REGISTER", "deviceToken": deviceToken])
+        record("APNS device token forwarded to Android Gateway")
     }
 
     private var task: URLSessionWebSocketTask?
@@ -20,12 +39,99 @@ final class GatewayClient: ObservableObject {
     private var pairingToken = ""
     private var authenticationRequested = false
     private var activeConnectionID: UUID?
+    private var shouldAutoReconnect = false
+    private var sceneIsActive = true
+    private var wasBackgrounded = false
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectAttempt = 0
+    private var apnsObserver: NSObjectProtocol?
 
-    func connect(host: String, token: String) {
+    func sceneDidChange(isActive: Bool, isBackground: Bool) {
+        sceneIsActive = isActive
+        if isBackground {
+            wasBackgrounded = true
+            record("LIFECYCLE inactive/background; socket left to iOS lifecycle")
+            reconnectTask?.cancel()
+            reconnectTask = nil
+            return
+        }
+        guard isActive else { return }
+        record("LIFECYCLE became active")
+        guard shouldAutoReconnect else { return }
+        if wasBackgrounded {
+            wasBackgrounded = false
+            record("LIFECYCLE foreground resume; refreshing WebSocket")
+            connect(host: savedHost, token: savedToken, isAutomatic: true)
+        } else if !isConnected && !isConnecting {
+            scheduleReconnect()
+        }
+    }
+
+    private func scheduleReconnect() {
+        guard shouldAutoReconnect, sceneIsActive, reconnectTask == nil,
+              !savedHost.isEmpty, !savedToken.isEmpty else { return }
+        reconnectTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            var delay: UInt64 = 2
+            while !Task.isCancelled && self.shouldAutoReconnect && self.sceneIsActive {
+                try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+                if Task.isCancelled || !self.shouldAutoReconnect || !self.sceneIsActive { break }
+                if self.isConnected { break }
+                if !self.isConnecting {
+                    self.reconnectAttempt += 1
+                    self.record("AUTO_RECONNECT attempt=\(self.reconnectAttempt) delay=\(delay)s")
+                    self.connect(host: self.savedHost, token: self.savedToken, isAutomatic: true)
+                }
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                delay = min(delay * 2, 30)
+            }
+            self.reconnectTask = nil
+        }
+    }
+
+    private func persistConnectionSettings(host: String, token: String) {
+        savedHost = host
+        savedToken = token
+        _ = keychainWrite(value: host, account: "gateway-host")
+        _ = keychainWrite(value: token, account: "gateway-token")
+        UserDefaults.standard.set(true, forKey: "simbridge.autoReconnect")
+        shouldAutoReconnect = true
+        reconnectEnabled = true
+    }
+
+    private func keychainRead(account: String) -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: "com.d1visionbell.simbridge",
+                                    kSecAttrAccount as String: account,
+                                    kSecReturnData as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    @discardableResult private func keychainWrite(value: String, account: String) -> Bool {
+        let key: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                  kSecAttrService as String: "com.d1visionbell.simbridge",
+                                  kSecAttrAccount as String: account]
+        let data = Data(value.utf8)
+        let status = SecItemUpdate(key as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var add = key
+            add[kSecValueData as String] = data
+            return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        }
+        return status == errSecSuccess
+    }
+
+    func connect(host: String, token: String) { connect(host: host, token: token, isAutomatic: false) }
+
+    private func connect(host: String, token: String, isAutomatic: Bool) {
         // Replacing an old socket must never go through the user-facing Disconnect path.
         cleanupForReconnect()
-        diagnostics.removeAll()
-        record("BUILD MARKER: SIMBridge connection-state-fix 0.1.7")
+        if !isAutomatic { diagnostics.removeAll() }
+        record("BUILD MARKER: SIMBridge auto-reconnect + APNs-ready 0.1.8")
 
         let cleanedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedHost.isEmpty,
@@ -42,6 +148,7 @@ final class GatewayClient: ObservableObject {
             record("Connect aborted: pairing token is empty")
             return
         }
+        if !isAutomatic { persistConnectionSettings(host: cleanedHost, token: pairingToken) }
 
         let connectionID = UUID()
         activeConnectionID = connectionID
@@ -67,12 +174,22 @@ final class GatewayClient: ObservableObject {
 
     /// Called only by the explicit Disconnect button after authentication.
     func disconnect() {
+        shouldAutoReconnect = false
+        reconnectEnabled = false
+        UserDefaults.standard.set(false, forKey: "simbridge.autoReconnect")
+        reconnectTask?.cancel()
+        reconnectTask = nil
         closeConnection(reason: "disconnect-button", finalStatus: "Disconnected")
     }
 
     /// Cancels an in-progress handshake; kept separate from Disconnect.
     func cancelConnection() {
         guard isConnecting else { return }
+        shouldAutoReconnect = false
+        reconnectEnabled = false
+        UserDefaults.standard.set(false, forKey: "simbridge.autoReconnect")
+        reconnectTask?.cancel()
+        reconnectTask = nil
         closeConnection(reason: "cancel-button", finalStatus: "Connection attempt cancelled")
     }
 
@@ -180,6 +297,7 @@ final class GatewayClient: ObservableObject {
                 isConnecting = false
                 status = "Connection closed: \(nsError.localizedDescription) [\(nsError.domain):\(nsError.code)]"
                 record("STATUS -> \(status)")
+                scheduleReconnect()
                 return
             }
         }
@@ -211,6 +329,10 @@ final class GatewayClient: ObservableObject {
             status = "Connected to Android Gateway"
             record("STATUS -> Connected to Android Gateway")
             record("AUTH accepted by Android")
+            reconnectAttempt = 0
+            reconnectTask?.cancel()
+            reconnectTask = nil
+            registerAPNSTokenIfConnected()
             sendRaw(["type": "SIM_LIST_REQUEST"])
         case "SIM_LIST":
             let rows = root["sims"] as? [[String: Any]] ?? []
@@ -238,6 +360,8 @@ final class GatewayClient: ObservableObject {
                 IOSMessageStore.save(messages)
             }
             status = "SMS send: \(result)"
+        case "APNS_REGISTERED":
+            record("APNS device token accepted by Android Gateway")
         case "CALL_STATE_CHANGED":
             callState = root["state"] as? String ?? "—"
         case "ERROR":

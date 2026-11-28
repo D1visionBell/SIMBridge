@@ -14,4 +14,15 @@ class GatewayPreferences(context: Context) {
         prefs.edit().putString("pairing_token", token).apply()
         return token
     }
+
+    fun getPushProviderUrl(): String = prefs.getString("push_provider_url", "") ?: ""
+    fun getPushApiKey(): String = prefs.getString("push_api_key", "") ?: ""
+    fun savePushSettings(url: String, apiKey: String) {
+        prefs.edit().putString("push_provider_url", url.trim().trimEnd('/'))
+            .putString("push_api_key", apiKey.trim()).apply()
+    }
+    fun saveApnsDeviceToken(token: String) {
+        prefs.edit().putString("apns_device_token", token).apply()
+    }
+    fun getApnsDeviceToken(): String = prefs.getString("apns_device_token", "") ?: ""
 }

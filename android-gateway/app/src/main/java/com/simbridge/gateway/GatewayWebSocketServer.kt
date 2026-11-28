@@ -60,6 +60,16 @@ class GatewayWebSocketServer(private val context: Context) :
                     }
                 }
                 "SIM_LIST_REQUEST" -> if (conn in authenticated) sendSimList(conn)
+                "APNS_REGISTER" -> if (conn in authenticated) {
+                    val deviceToken = json.optString("deviceToken").lowercase()
+                    if (deviceToken.matches(Regex("^[0-9a-f]{64,256}$"))) {
+                        GatewayPreferences(context).saveApnsDeviceToken(deviceToken)
+                        Log.i(TAG, "APNS_TOKEN_REGISTERED length=${deviceToken.length}")
+                        conn.send(JSONObject().put("type", "APNS_REGISTERED").toString())
+                    } else {
+                        Log.w(TAG, "APNS_TOKEN_REJECTED invalid_length_or_format")
+                    }
+                }
                 "SMS_SEND_REQUEST" -> {
                     if (conn !in authenticated) return
                     val requestId = json.optString("requestId").ifBlank { java.util.UUID.randomUUID().toString() }
@@ -96,6 +106,10 @@ class GatewayWebSocketServer(private val context: Context) :
     }
 
     private fun broadcast(event: JSONObject) {
+        if (event.optString("type") == "SMS_RECEIVED") {
+            val sender = event.optJSONObject("message")?.optString("address").orEmpty()
+            ApnsPushClient(context).notifyIncomingSms(sender)
+        }
         val wire = event.toString()
         authenticated.toList().forEach { socket ->
             if (socket.isOpen) runCatching { socket.send(wire) }

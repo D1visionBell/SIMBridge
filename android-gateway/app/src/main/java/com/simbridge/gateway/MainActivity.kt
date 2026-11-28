@@ -66,6 +66,9 @@ class MainActivity : ComponentActivity() {
                     onRefreshNetwork = { GatewayRuntimeState.refreshAddresses() },
                     activeSims = activeSims.value,
                     pairingToken = GatewayPreferences(this).getOrCreatePairingToken(),
+                    pushProviderUrl = GatewayPreferences(this).getPushProviderUrl(),
+                    pushApiKey = GatewayPreferences(this).getPushApiKey(),
+                    onSavePushSettings = { url, key -> GatewayPreferences(this).savePushSettings(url, key) },
                     permissionStatus = permissionStatus.value,
                     gatewayStatus = gatewayStatus,
                     gatewayAddresses = gatewayAddresses,
@@ -135,12 +138,17 @@ private fun GatewayHome(
     onRefreshNetwork: () -> Unit,
     activeSims: List<ActiveSimInfo>,
     pairingToken: String,
+    pushProviderUrl: String,
+    pushApiKey: String,
+    onSavePushSettings: (String, String) -> Unit,
     permissionStatus: String,
     gatewayStatus: String,
     gatewayAddresses: List<String>,
     gatewayError: String
 ) {
     var disclosed by remember { mutableStateOf(false) }
+    var providerUrl by remember { mutableStateOf(pushProviderUrl) }
+    var providerKey by remember { mutableStateOf(pushApiKey) }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -225,6 +233,18 @@ private fun GatewayHome(
                     Text("تازه‌سازی آدرس‌های شبکه")
                 }
                 Text("پورت WebSocket: 8765", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+
+        ElevatedCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("اعلان پیامک در پس‌زمینه (APNs)", style = MaterialTheme.typography.titleMedium)
+                Text("پس از فعال‌سازی Push در حساب Apple، آدرس سرور APNs و کلید مشترک سرویس را اینجا وارد کنید. کلید خصوصی .p8 اپل نباید در این گوشی ذخیره شود؛ فقط روی سرور امن Push Provider قرار می‌گیرد.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value = providerUrl, onValueChange = { providerUrl = it }, label = { Text("Push Provider URL (HTTPS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = providerKey, onValueChange = { providerKey = it }, label = { Text("Shared API key") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Button(onClick = { onSavePushSettings(providerUrl, providerKey) }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره تنظیمات APNs") }
+                Text("اعلان‌ها فقط برای SMS ورودی ارسال می‌شوند و متن پیامک در اعلان قرار نمی‌گیرد.", style = MaterialTheme.typography.bodySmall)
             }
         }
 

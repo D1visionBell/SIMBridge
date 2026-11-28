@@ -1,0 +1,12 @@
+{
+  "name": "simbridge-apns-provider",
+  "version": "0.1.8",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

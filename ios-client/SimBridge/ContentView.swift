@@ -5,6 +5,7 @@ import UIKit
 
 struct ContentView: View {
     @EnvironmentObject private var gateway: GatewayClient
+    @Environment(\.scenePhase) private var scenePhase
     @State private var host = ""
     @State private var token = ""
     @State private var selectedSIM = -1
@@ -15,7 +16,7 @@ struct ContentView: View {
         NavigationStack {
             List {
                 Section("Android Gateway") {
-                    TextField("Android hotspot IP (e.g. 10.101.25.230)", text: $host)
+                    TextField("Android hotspot IP (e.g. 10.65.247.178)", text: $host)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.numbersAndPunctuation)
                     SecureField("Pairing token", text: $token)
@@ -38,6 +39,7 @@ struct ContentView: View {
                     Label(gateway.status, systemImage: gateway.isConnected ? "checkmark.circle.fill" : "wifi.slash")
                     Text("آدرس IP را از بخش Router در جزئیات Wi-Fi آیفون یا از رابط Wi-Fi/Hotspot در اندروید وارد کنید. پورت 8765 به‌صورت خودکار استفاده می‌شود.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    Text("اتصال مجدد خودکار: \(gateway.reconnectEnabled ? "فعال" : "غیرفعال")").font(.footnote).foregroundStyle(.secondary)
                     Text("Call state: \(gateway.callState)").font(.footnote).foregroundStyle(.secondary)
                 }
 
@@ -112,6 +114,14 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("SIMBridge")
+            .onAppear {
+                if host.isEmpty { host = gateway.savedHost }
+                if token.isEmpty { token = gateway.savedToken }
+                gateway.sceneDidChange(isActive: true, isBackground: false)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                gateway.sceneDidChange(isActive: phase == .active, isBackground: phase != .active)
+            }
         }
     }
 }
