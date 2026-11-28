@@ -18,3 +18,9 @@ keystore.properties
 # OS/editor files
 .DS_Store
 Thumbs.db
+
+# APNs signing secrets — never commit these
+.env
+.env.*
+!.env.example
+*.p8
