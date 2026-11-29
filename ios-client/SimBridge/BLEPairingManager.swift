@@ -19,6 +19,9 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
     private var authCharacteristic: CBCharacteristic?
     private var statusCharacteristic: CBCharacteristic?
     private var serverProofCharacteristic: CBCharacteristic?
+    private var dataCharacteristic: CBCharacteristic?
+    private var clientDataSequence: UInt64 = 0
+    private var lastServerDataSequence: UInt64 = 0
     private var expectedServerKey: Data?
     private var nonce: Data?
     private var privateKey: P256.KeyAgreement.PrivateKey?
@@ -31,6 +34,7 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
     static let statusUUID = CBUUID(string: "A2F10004-7D3A-4E91-9B12-6C8E5F204001")
     static let auth = CBUUID(string: "A2F10005-7D3A-4E91-9B12-6C8E5F204001")
     static let serverProof = CBUUID(string: "A2F10006-7D3A-4E91-9B12-6C8E5F204001")
+    static let dataUUID = CBUUID(string: "A2F10007-7D3A-4E91-9B12-6C8E5F204001")
 
     override init() {
         super.init()
@@ -85,6 +89,9 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
         authCharacteristic = nil
         statusCharacteristic = nil
         serverProofCharacteristic = nil
+        dataCharacteristic = nil
+        clientDataSequence = 0
+        lastServerDataSequence = 0
         privateKey = nil
         sessionKey = nil
         expectedServerKey = nil
@@ -136,7 +143,7 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
             status = "سرویس SIMBridge پیدا نشد"
             return
         }
-        peripheral.discoverCharacteristics([Self.offer, Self.peerKey, Self.auth, Self.serverProof, Self.statusUUID], for: service)
+        peripheral.discoverCharacteristics([Self.offer, Self.peerKey, Self.auth, Self.serverProof, Self.statusUUID, Self.dataUUID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -148,10 +155,11 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
             case Self.auth: authCharacteristic = characteristic
             case Self.statusUUID: statusCharacteristic = characteristic
             case Self.serverProof: serverProofCharacteristic = characteristic
+            case Self.dataUUID: dataCharacteristic = characteristic
             default: break
             }
         }
-        guard let offerCharacteristic, peerKeyCharacteristic != nil, authCharacteristic != nil, statusCharacteristic != nil, serverProofCharacteristic != nil else {
+        guard let offerCharacteristic, peerKeyCharacteristic != nil, authCharacteristic != nil, statusCharacteristic != nil, serverProofCharacteristic != nil, dataCharacteristic != nil else {
             status = "مشخصه‌های Pairing کامل نیستند"
             return
         }
@@ -219,12 +227,64 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
                 isPaired = true
                 status = "Pairing مستقل موفق شد؛ مجوز اتصال خودکار آماده است"
                 timeoutTask?.cancel()
+                if let dataCharacteristic { peripheral.setNotifyValue(true, for: dataCharacteristic) }
             } else if valueText == "AUTH_FAILED" || valueText == "INVALID_PEER_KEY" {
                 status = "تأیید امنیتی ناموفق بود: \(valueText)"
                 stop()
             } else if valueText == "KEY_EXCHANGED_PENDING_CONFIRMATION" {
                 status = "کلید مبادله شد؛ ارسال اثبات رمزنگاری‌شده…"
             }
+        } else if characteristic.uuid == Self.dataUUID {
+            handleSecureDataFrame(value)
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        guard error == nil, characteristic.uuid == Self.dataUUID, characteristic.isNotifying else {
+            if let error { status = "فعال‌سازی کانال BLE ناموفق: \(error.localizedDescription)" }
+            return
+        }
+        sendSecurePing()
+    }
+
+    private func sendSecurePing() {
+        guard let peripheral, let characteristic = dataCharacteristic, let sessionKey else { return }
+        let next = clientDataSequence + 1
+        let aad = withUnsafeBytes(of: next.bigEndian) { Data($0) }
+        do {
+            let box = try AES.GCM.seal(Data("PING".utf8), using: sessionKey, authenticating: aad)
+            guard let combined = box.combined else { return }
+            var frame = aad
+            frame.append(combined)
+            guard frame.count <= peripheral.maximumWriteValueLength(for: .withResponse) else {
+                status = "MTU BLE برای فریم امن کافی نیست؛ اتصال با MTU بزرگ‌تر لازم است"
+                return
+            }
+            clientDataSequence = next
+            peripheral.writeValue(frame, for: characteristic, type: .withResponse)
+            status = "ارسال Ping رمزنگاری‌شده AES-GCM از BLE…"
+        } catch {
+            status = "ساخت فریم امن BLE ناموفق: \(error.localizedDescription)"
+        }
+    }
+
+    private func handleSecureDataFrame(_ frame: Data) {
+        guard frame.count >= 8 + 12 + 16, let sessionKey else { return }
+        let sequence = frame.prefix(8).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        guard sequence > lastServerDataSequence else {
+            status = "فریم BLE تکراری/قدیمی رد شد"
+            return
+        }
+        let combined = Data(frame.dropFirst(8))
+        let aad = Data(frame.prefix(8))
+        do {
+            let box = try AES.GCM.SealedBox(combined: combined)
+            let plain = try AES.GCM.open(box, using: sessionKey, authenticating: aad)
+            guard String(data: plain, encoding: .utf8) == "PONG" else { return }
+            lastServerDataSequence = sequence
+            status = "کانال امن BLE فعال شد؛ Ping/Pong رمزنگاری‌شده تأیید شد"
+        } catch {
+            status = "اعتبارسنجی AES-GCM در کانال BLE ناموفق بود"
         }
     }
 

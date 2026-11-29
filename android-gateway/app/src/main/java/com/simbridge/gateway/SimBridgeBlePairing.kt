@@ -26,6 +26,9 @@ import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import java.nio.ByteBuffer
 import java.util.UUID
 
 /** Foreground-only SIMBridge peripheral pairing bootstrap. It deliberately uses SIMBridge UUIDs. */
@@ -40,6 +43,11 @@ class SimBridgeBlePairing(
     private var keyPair: KeyPair? = null
     private var nonce: ByteArray? = null
     private var sessionKey: ByteArray? = null
+    private var dataCharacteristic: BluetoothGattCharacteristic? = null
+    private val lastClientSequence = java.util.concurrent.atomic.AtomicLong(0)
+    private val serverSequence = java.util.concurrent.atomic.AtomicLong(0)
+    private var connectedDevice: android.bluetooth.BluetoothDevice? = null
+    private var negotiatedMtu = 23
     private val expiryHandler = Handler(Looper.getMainLooper())
     private val expiryRunnable = Runnable {
         onStatus("مهلت Pairing تمام شد؛ برای امنیت، QR جدید بسازید")
@@ -102,7 +110,18 @@ class SimBridgeBlePairing(
             service.addCharacteristic(peerKeyCharacteristic)
             service.addCharacteristic(authCharacteristic)
             service.addCharacteristic(serverProofCharacteristic)
+            val data = BluetoothGattCharacteristic(
+                DATA_UUID,
+                BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_NOTIFY,
+                BluetoothGattCharacteristic.PERMISSION_WRITE
+            )
+            data.addDescriptor(android.bluetooth.BluetoothGattDescriptor(
+                CCCD_UUID,
+                android.bluetooth.BluetoothGattDescriptor.PERMISSION_READ or android.bluetooth.BluetoothGattDescriptor.PERMISSION_WRITE
+            ))
+            dataCharacteristic = data
             service.addCharacteristic(statusCharacteristic)
+            service.addCharacteristic(data)
 
             val advertiser = bluetooth.bluetoothLeAdvertiser ?: run { onStatus("BLE Advertiser در دسترس نیست"); return false }
             gattServer = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager)
@@ -123,7 +142,32 @@ class SimBridgeBlePairing(
                     }
 
                     override fun onConnectionStateChange(device: android.bluetooth.BluetoothDevice, status: Int, newState: Int) {
-                        onStatus(if (newState == BluetoothGatt.STATE_CONNECTED) "آیفون به BLE متصل شد" else "اتصال BLE قطع شد")
+                        if (newState == BluetoothGatt.STATE_CONNECTED) {
+                            connectedDevice = device
+                            lastClientSequence.set(0); serverSequence.set(0); negotiatedMtu = 23
+                            onStatus("آیفون به BLE متصل شد")
+                        } else {
+                            connectedDevice = null
+                            lastClientSequence.set(0); serverSequence.set(0)
+                            onStatus("اتصال BLE قطع شد")
+                        }
+                    }
+
+                    override fun onMtuChanged(device: android.bluetooth.BluetoothDevice, mtu: Int) {
+                        negotiatedMtu = mtu
+                    }
+
+                    override fun onDescriptorWriteRequest(
+                        device: android.bluetooth.BluetoothDevice, requestId: Int,
+                        descriptor: android.bluetooth.BluetoothGattDescriptor,
+                        preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray
+                    ) {
+                        val ok = descriptor.uuid == CCCD_UUID && value.contentEquals(
+                            android.bluetooth.BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                        )
+                        if (ok) onStatus("کانال BLE آماده تبادل داده امن است")
+                        if (responseNeeded) gattServer?.sendResponse(device, requestId,
+                            if (ok) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE, 0, null)
                     }
 
                     override fun onCharacteristicReadRequest(device: android.bluetooth.BluetoothDevice, requestId: Int, offset: Int, characteristic: BluetoothGattCharacteristic) {
@@ -194,6 +238,9 @@ class SimBridgeBlePairing(
                             }
                             expected.fill(0)
                         }
+                        if (characteristic.uuid == DATA_UUID && !preparedWrite && offset == 0) {
+                            result = handleSecureData(device, value)
+                        }
                         if (responseNeeded) gattServer?.sendResponse(device, requestId, result, 0, null)
                     }
                 })
@@ -211,6 +258,54 @@ class SimBridgeBlePairing(
         }
     }
 
+
+    private fun handleSecureData(device: android.bluetooth.BluetoothDevice, frame: ByteArray): Int {
+        val key = sessionKey ?: return BluetoothGatt.GATT_FAILURE
+        if (frame.size < 8 + 12 + 16 || negotiatedMtu < frame.size + 3) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
+        return try {
+            val buffer = ByteBuffer.wrap(frame)
+            val sequence = buffer.long
+            if (sequence <= lastClientSequence.get()) return BluetoothGatt.GATT_FAILURE
+            val nonce = ByteArray(12).also { buffer.get(it) }
+            val encrypted = ByteArray(buffer.remaining()).also { buffer.get(it) }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+            cipher.updateAAD(ByteBuffer.allocate(8).putLong(sequence).array())
+            val plain = cipher.doFinal(encrypted)
+            lastClientSequence.set(sequence)
+            val request = String(plain, StandardCharsets.UTF_8)
+            plain.fill(0)
+            if (request != "PING") return BluetoothGatt.GATT_FAILURE
+            val responseSequence = serverSequence.incrementAndGet()
+            val responseNonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
+            val encrypt = Cipher.getInstance("AES/GCM/NoPadding")
+            encrypt.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, responseNonce))
+            encrypt.updateAAD(ByteBuffer.allocate(8).putLong(responseSequence).array())
+            val encryptedResponse = encrypt.doFinal("PONG".toByteArray(StandardCharsets.UTF_8))
+            val response = ByteBuffer.allocate(8 + 12 + encryptedResponse.size)
+                .putLong(responseSequence).put(responseNonce).put(encryptedResponse).array()
+            if (response.size + 3 > negotiatedMtu) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
+            val characteristic = dataCharacteristic ?: return BluetoothGatt.GATT_FAILURE
+            characteristic.value = response
+            val server = gattServer ?: return BluetoothGatt.GATT_FAILURE
+            val notified = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                server.notifyCharacteristicChanged(device, characteristic, false, response) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                characteristic.value = response
+                @Suppress("DEPRECATION")
+                server.notifyCharacteristicChanged(device, characteristic, false)
+            }
+            if (notified) {
+                onStatus("کانال امن BLE: پیام رمزنگاری‌شده دریافت و پاسخ ارسال شد")
+                BluetoothGatt.GATT_SUCCESS
+            } else BluetoothGatt.GATT_FAILURE
+        } catch (e: Exception) {
+            Log.w(TAG, "Secure BLE frame rejected", e)
+            BluetoothGatt.GATT_FAILURE
+        }
+    }
+
     fun stop() {
         expiryHandler.removeCallbacks(expiryRunnable)
         try {
@@ -224,6 +319,8 @@ class SimBridgeBlePairing(
         nonce = null
         sessionKey?.fill(0)
         sessionKey = null
+        connectedDevice = null
+        dataCharacteristic = null
     }
 
     private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -262,5 +359,7 @@ class SimBridgeBlePairing(
         val STATUS_UUID: UUID = UUID.fromString("a2f10004-7d3a-4e91-9b12-6c8e5f204001")
         val AUTH_UUID: UUID = UUID.fromString("a2f10005-7d3a-4e91-9b12-6c8e5f204001")
         val SERVER_PROOF_UUID: UUID = UUID.fromString("a2f10006-7d3a-4e91-9b12-6c8e5f204001")
+        val DATA_UUID: UUID = UUID.fromString("a2f10007-7d3a-4e91-9b12-6c8e5f204001")
+        val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }

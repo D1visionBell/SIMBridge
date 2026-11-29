@@ -113,3 +113,16 @@ On receipt of a valid peer public key, Android performs ECDH P-256 and derives a
 ### Important implementation boundary
 
 0.1.11 implements the Android QR offer, BLE advertiser/GATT endpoint, and initial ECDH/HKDF calculation only. The iOS CoreBluetooth scanner/client, transcript authentication, key confirmation, encrypted application records, trusted-device persistence/revocation, and reconnect protocol are not yet implemented. Therefore this is **not yet a completed or production-secure pairing** and must not be used to transmit SMS, contacts, or call data. The existing WebSocket SMS channel is unchanged.
+
+
+## Experimental BLE data channel (0.1.14)
+
+- Service: `a2f10001-7d3a-4e91-9b12-6c8e5f204001`
+- Data characteristic: `a2f10007-7d3a-4e91-9b12-6c8e5f204001` (Write + Notify)
+- CCCD: `00002902-0000-1000-8000-00805f9b34fb`
+- Frame: 8-byte unsigned big-endian sequence followed by CryptoKit/JCA AES-GCM combined payload (`12-byte nonce || ciphertext || 16-byte tag`).
+- AAD: the 8-byte sequence prefix.
+- Current smoke-test payloads: `PING` and `PONG`.
+- Receiver rejects sequence values less than or equal to the last accepted value for the current BLE connection.
+
+This channel is experimental. It is not yet used for SMS, contacts, call signaling, or audio. It requires a negotiated ATT MTU large enough for the complete frame; fragmentation is a later task. Production transport requires independent directional keys and a fresh authenticated reconnect handshake.
