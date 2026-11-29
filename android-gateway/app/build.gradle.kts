@@ -12,8 +12,8 @@ android {
         minSdk = 34
         // Keep targetSdk at 36 for this development build. compileSdk and targetSdk are independent.
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.1.11"
+        versionCode = 10
+        versionName = "0.1.12"
     }
 
     buildFeatures {

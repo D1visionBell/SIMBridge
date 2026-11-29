@@ -12,6 +12,8 @@ import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
 import android.content.Context
 import android.os.ParcelUuid
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import java.nio.charset.StandardCharsets
@@ -19,6 +21,7 @@ import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.SecureRandom
+import java.security.MessageDigest
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
@@ -37,6 +40,11 @@ class SimBridgeBlePairing(
     private var keyPair: KeyPair? = null
     private var nonce: ByteArray? = null
     private var sessionKey: ByteArray? = null
+    private val expiryHandler = Handler(Looper.getMainLooper())
+    private val expiryRunnable = Runnable {
+        onStatus("مهلت Pairing تمام شد؛ برای امنیت، QR جدید بسازید")
+        stop()
+    }
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) { advertising = true; onStatus("Pairing فعال است؛ منتظر اتصال آیفون") }
         override fun onStartFailure(errorCode: Int) { advertising = false; onStatus("شروع BLE Advertising ناموفق: $errorCode") }
@@ -60,6 +68,8 @@ class SimBridgeBlePairing(
             keyPair = generator.generateKeyPair()
             nonce = ByteArray(16).also { SecureRandom().nextBytes(it) }
             sessionKey = null
+            expiryHandler.removeCallbacks(expiryRunnable)
+            expiryHandler.postDelayed(expiryRunnable, 5 * 60 * 1000L)
             val offer = qrPayload.toByteArray(StandardCharsets.UTF_8)
 
             val service = BluetoothGattService(SERVICE_UUID, BluetoothGattService.SERVICE_TYPE_PRIMARY)
@@ -78,8 +88,20 @@ class SimBridgeBlePairing(
                 BluetoothGattCharacteristic.PROPERTY_READ,
                 BluetoothGattCharacteristic.PERMISSION_READ
             ).apply { value = "WAITING_FOR_PEER".toByteArray(StandardCharsets.UTF_8) }
+            val authCharacteristic = BluetoothGattCharacteristic(
+                AUTH_UUID,
+                BluetoothGattCharacteristic.PROPERTY_WRITE,
+                BluetoothGattCharacteristic.PERMISSION_WRITE
+            )
+            val serverProofCharacteristic = BluetoothGattCharacteristic(
+                SERVER_PROOF_UUID,
+                BluetoothGattCharacteristic.PROPERTY_READ,
+                BluetoothGattCharacteristic.PERMISSION_READ
+            ).apply { value = byteArrayOf() }
             service.addCharacteristic(offerCharacteristic)
             service.addCharacteristic(peerKeyCharacteristic)
+            service.addCharacteristic(authCharacteristic)
+            service.addCharacteristic(serverProofCharacteristic)
             service.addCharacteristic(statusCharacteristic)
 
             val advertiser = bluetooth.bluetoothLeAdvertiser ?: run { onStatus("BLE Advertiser در دسترس نیست"); return false }
@@ -108,6 +130,7 @@ class SimBridgeBlePairing(
                         val data = when (characteristic.uuid) {
                             OFFER_UUID -> offer
                             STATUS_UUID -> statusCharacteristic.value ?: byteArrayOf()
+                            SERVER_PROOF_UUID -> serverProofCharacteristic.value ?: byteArrayOf()
                             else -> byteArrayOf()
                         }
                         if (offset > data.size) {
@@ -127,21 +150,43 @@ class SimBridgeBlePairing(
                         value: ByteArray
                     ) {
                         var result = BluetoothGatt.GATT_FAILURE
-                        if (characteristic.uuid == PEER_KEY_UUID && !preparedWrite && offset == 0) {
+                        if (!preparedWrite && offset == 0 && characteristic.uuid == PEER_KEY_UUID) {
                             try {
                                 val peerPublic = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(value))
                                 val agreement = KeyAgreement.getInstance("ECDH")
                                 agreement.init(keyPair!!.private)
                                 agreement.doPhase(peerPublic, true)
                                 val shared = agreement.generateSecret()
-                                sessionKey = hkdfSha256(shared, nonce!!, "SIMBridge BLE Pairing v1".toByteArray(), 32)
+                                sessionKey?.fill(0)
+                                sessionKey = hkdfSha256(shared, nonce!!, "SIMBridge BLE Pairing v1".toByteArray(StandardCharsets.UTF_8), 32)
+                                peerKeyCharacteristic.value = value
                                 statusCharacteristic.value = "KEY_EXCHANGED_PENDING_CONFIRMATION".toByteArray(StandardCharsets.UTF_8)
-                                onStatus("کلید مشترک محاسبه شد؛ تأیید هویت آیفون هنوز انجام نشده است")
+                                shared.fill(0)
+                                onStatus("کلید مشترک محاسبه شد؛ منتظر اثبات مالکیت کلید آیفون")
                                 result = BluetoothGatt.GATT_SUCCESS
                             } catch (e: Exception) {
                                 Log.w(TAG, "Peer key rejected", e)
                                 statusCharacteristic.value = "INVALID_PEER_KEY".toByteArray(StandardCharsets.UTF_8)
                             }
+                        } else if (!preparedWrite && offset == 0 && characteristic.uuid == AUTH_UUID) {
+                            val key = sessionKey
+                            val peer = peerKeyCharacteristic.value
+                            val expected = if (key != null && peer != null) {
+                                hmacSha256(key, "SIMBridge client proof v1".toByteArray(StandardCharsets.UTF_8) + nonce!! + peer)
+                            } else byteArrayOf()
+                            if (expected.isNotEmpty() && MessageDigest.isEqual(expected, value)) {
+                                val serverProofInput = "SIMBridge server proof v1".toByteArray(StandardCharsets.UTF_8) + nonce!! + peer!!
+                                serverProofCharacteristic.value = hmacSha256(key!!, serverProofInput)
+                                statusCharacteristic.value = "PAIRED".toByteArray(StandardCharsets.UTF_8)
+                                onStatus("Pairing مستقل موفق شد؛ هر دو سمت کلید یکدیگر را تأیید کردند")
+                                result = BluetoothGatt.GATT_SUCCESS
+                            } else {
+                                statusCharacteristic.value = "AUTH_FAILED".toByteArray(StandardCharsets.UTF_8)
+                                sessionKey?.fill(0)
+                                sessionKey = null
+                                onStatus("تأیید هویت آیفون ناموفق بود")
+                            }
+                            expected.fill(0)
                         }
                         if (responseNeeded) gattServer?.sendResponse(device, requestId, result, 0, null)
                     }
@@ -161,6 +206,7 @@ class SimBridgeBlePairing(
     }
 
     fun stop() {
+        expiryHandler.removeCallbacks(expiryRunnable)
         try {
             if (advertising) adapter?.bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback)
             gattServer?.clearServices()
@@ -175,6 +221,12 @@ class SimBridgeBlePairing(
     }
 
     private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+    private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(key, "HmacSHA256"))
+        return mac.doFinal(data)
+    }
 
     private fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray, length: Int): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
@@ -202,5 +254,7 @@ class SimBridgeBlePairing(
         val OFFER_UUID: UUID = UUID.fromString("a2f10002-7d3a-4e91-9b12-6c8e5f204001")
         val PEER_KEY_UUID: UUID = UUID.fromString("a2f10003-7d3a-4e91-9b12-6c8e5f204001")
         val STATUS_UUID: UUID = UUID.fromString("a2f10004-7d3a-4e91-9b12-6c8e5f204001")
+        val AUTH_UUID: UUID = UUID.fromString("a2f10005-7d3a-4e91-9b12-6c8e5f204001")
+        val SERVER_PROOF_UUID: UUID = UUID.fromString("a2f10006-7d3a-4e91-9b12-6c8e5f204001")
     }
 }

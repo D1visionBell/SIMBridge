@@ -18,6 +18,10 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>برای اسکن QR موقت Pairing سیم‌بریج از دوربین استفاده می‌شود.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>برای اتصال امن BLE به گوشی اندرویدی جفت‌شده از Bluetooth استفاده می‌شود.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>SIMBridge connects to your paired Android phone over your personal Wi-Fi hotspot to send and receive SMS using its SIM cards.</string>
     <key>NSAppTransportSecurity</key>

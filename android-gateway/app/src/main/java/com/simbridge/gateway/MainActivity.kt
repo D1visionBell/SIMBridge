@@ -210,12 +210,12 @@ private fun GatewayHome(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("SIMBridge Gateway", style = MaterialTheme.typography.headlineMedium)
-        Text("Android 14+ • SMS: WebSocket/Wi-Fi • Pairing مستقل SIMBridge با BLE")
+        Text("Android 14+ • SMS: WebSocket/Wi-Fi • Pairing مستقل SIMBridge با BLE و تأیید رمزنگاری‌شده")
 
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("اطلاع‌رسانی و رضایت", style = MaterialTheme.typography.titleMedium)
-                Text("برای انتقال پیامک‌های جدید، متن پیام و شماره فرستنده از این گوشی به آیفون جفت‌شده ارسال می‌شود. پیامک‌ها در دستگاه اندرویدی نیز در برنامه پیامک پیش‌فرض قابل مشاهده خواهند بود. نسخه آزمایشی ارتباط رمزنگاری‌شده production ندارد.")
+                Text("برای انتقال پیامک‌های جدید، متن پیام و شماره فرستنده از این گوشی به آیفون جفت‌شده ارسال می‌شود. پیامک‌ها در دستگاه اندرویدی نیز در برنامه پیامک پیش‌فرض قابل مشاهده خواهند بود. در این نسخه Pairing با تأیید رمزنگاری‌شده انجام می‌شود؛ کانال انتقال داده رمزنگاری‌شده هنوز پیاده‌سازی نشده است.")
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Checkbox(checked = disclosed, onCheckedChange = { disclosed = it })
                     Text("متوجه شدم و با انتقال پیامک‌های جدید به دستگاه جفت‌شده موافقم")
@@ -303,7 +303,6 @@ private fun GatewayHome(
                         Image(bitmap = bitmap.asImageBitmap(), contentDescription = "SIMBridge Pairing QR", modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp))
                     }
                     Text("QR موقت است و با توقف Pairing یا بسته‌شدن صفحه معتبر نخواهد بود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(qrPayload, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

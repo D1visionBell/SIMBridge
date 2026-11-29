@@ -1,4 +1,5 @@
 import SwiftUI
+import VisionKit
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -11,10 +12,29 @@ struct ContentView: View {
     @State private var selectedSIM = -1
     @State private var recipient = ""
     @State private var bodyText = ""
+    @StateObject private var blePairing = BLEPairingManager()
+    @State private var showQRScanner = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section("Pairing مستقل با BLE") {
+                    Label(blePairing.status, systemImage: blePairing.isPaired ? "checkmark.shield.fill" : "dot.radiowaves.left.and.right")
+                        .foregroundStyle(blePairing.isPaired ? .green : .primary)
+                    Button("اسکن QR سیم‌بریج با دوربین") {
+                        showQRScanner = true
+                    }
+                    .disabled(!DataScannerViewController.isSupported || !DataScannerViewController.isAvailable)
+                    if blePairing.isPaired {
+                        Button("قطع Pairing", role: .destructive) { blePairing.stop() }
+                    }
+                    Text("این QR فقط برای SIMBridge است و با QR اختصاصی iTell سازگار نیست. برای Pairing، Bluetooth هر دو گوشی باید روشن باشد.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if !DataScannerViewController.isSupported || !DataScannerViewController.isAvailable {
+                        Text("اسکنر زنده QR در این دستگاه/وضعیت در دسترس نیست.")
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
+                }
                 Section("Android Gateway") {
                     TextField("Android hotspot IP (e.g. 10.65.247.178)", text: $host)
                         .textInputAutocapitalization(.never)
@@ -114,6 +134,21 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("SIMBridge")
+            .sheet(isPresented: $showQRScanner) {
+                NavigationStack {
+                    SIMBridgeQRScanner { payload in
+                        showQRScanner = false
+                        blePairing.beginScan(payload: payload)
+                    }
+                    .ignoresSafeArea()
+                    .navigationTitle("اسکن QR سیم‌بریج")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("بستن") { showQRScanner = false }
+                        }
+                    }
+                }
+            }
             .onAppear {
                 if host.isEmpty { host = gateway.savedHost }
                 if token.isEmpty { token = gateway.savedToken }
