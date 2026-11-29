@@ -5,10 +5,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Bitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -21,6 +26,20 @@ class MainActivity : ComponentActivity() {
     private var permissionStatusState: androidx.compose.runtime.MutableState<String>? = null
     private var activeSimsState: androidx.compose.runtime.MutableState<List<ActiveSimInfo>>? = null
     private var pendingStartAfterPermission = false
+    private var pendingBleStart = false
+    private var bleManager: SimBridgeBlePairing? = null
+    private var bleStatusState: androidx.compose.runtime.MutableState<String>? = null
+    private var qrPayloadState: androidx.compose.runtime.MutableState<String>? = null
+
+    private val blePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result.values.all { it }
+        if (pendingBleStart) {
+            pendingBleStart = false
+            if (granted) startBlePairingNow() else bleStatusState?.value = "مجوزهای Bluetooth اعطا نشدند"
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -56,6 +75,10 @@ class MainActivity : ComponentActivity() {
             val gatewayStatus = GatewayRuntimeState.status
             val gatewayAddresses = GatewayRuntimeState.addresses
             val gatewayError = GatewayRuntimeState.lastError
+            val bleStatus = remember { mutableStateOf("Pairing هنوز شروع نشده است") }
+            val qrPayload = remember { mutableStateOf<String?>(null) }
+            bleStatusState = bleStatus
+            qrPayloadState = qrPayload
 
             MaterialTheme {
                 GatewayHome(
@@ -72,10 +95,39 @@ class MainActivity : ComponentActivity() {
                     permissionStatus = permissionStatus.value,
                     gatewayStatus = gatewayStatus,
                     gatewayAddresses = gatewayAddresses,
-                    gatewayError = gatewayError
+                    gatewayError = gatewayError,
+                    bleStatus = bleStatus.value,
+                    qrPayload = qrPayload.value,
+                    onStartPairing = { startBlePairing() },
+                    onStopPairing = { bleManager?.stop(); qrPayload.value = null; bleStatus.value = "Pairing متوقف شد" }
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        bleManager?.stop()
+        bleManager = null
+        super.onDestroy()
+    }
+
+    private fun startBlePairing() {
+        val required = if (Build.VERSION.SDK_INT >= 31) listOf(
+            Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT
+        ) else emptyList()
+        val missing = required.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            pendingBleStart = true
+            blePermissionLauncher.launch(missing.toTypedArray())
+        } else startBlePairingNow()
+    }
+
+    private fun startBlePairingNow() {
+        val manager = SimBridgeBlePairing(this) { status -> runOnUiThread { bleStatusState?.value = status } }
+        bleManager?.stop()
+        bleManager = manager
+        if (manager.start()) qrPayloadState?.value = manager.qrPayload
     }
 
     private fun requiredPermissions(): List<String> = listOf(
@@ -145,6 +197,10 @@ private fun GatewayHome(
     gatewayStatus: String,
     gatewayAddresses: List<String>,
     gatewayError: String,
+    bleStatus: String,
+    qrPayload: String?,
+    onStartPairing: () -> Unit,
+    onStopPairing: () -> Unit,
 ) {
     var disclosed by remember { mutableStateOf(false) }
     var providerUrl by remember { mutableStateOf(pushProviderUrl) }
@@ -154,7 +210,7 @@ private fun GatewayHome(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("SIMBridge Gateway", style = MaterialTheme.typography.headlineMedium)
-        Text("Android 14+ • SMS: WebSocket/Wi-Fi • اتصال BLE در مرحله بعدی فعال می‌شود")
+        Text("Android 14+ • SMS: WebSocket/Wi-Fi • Pairing مستقل SIMBridge با BLE")
 
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -234,8 +290,21 @@ private fun GatewayHome(
                 }
                 Text("پورت WebSocket پیامک: 8765", style = MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
-                Text("اتصال BLE و Pairing", style = MaterialTheme.typography.titleSmall)
-                Text("ماژول BLE آزمایشی به‌صورت پیش‌فرض غیرفعال است تا با iTell تداخل نداشته باشد. Pairing امن SIMBridge و بررسی سازگاری iTell در مرحله بعدی به‌صورت مستقل اضافه می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Pairing مستقل SIMBridge", style = MaterialTheme.typography.titleSmall)
+                Text("این بخش فقط هنگام درخواست کاربر BLE را فعال می‌کند و از UUIDهای اختصاصی SIMBridge استفاده می‌کند. برای جفت‌سازی، این QR را با کلاینت SIMBridge آیفون اسکن کنید؛ iTell قادر به استفاده از این QR اختصاصی نیست.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(bleStatus, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onStartPairing) { Text("شروع Pairing و نمایش QR") }
+                    OutlinedButton(onClick = onStopPairing) { Text("توقف") }
+                }
+                if (qrPayload != null) {
+                    val qrBitmap = remember(qrPayload) { createQrBitmap(qrPayload, 720) }
+                    qrBitmap?.let { bitmap ->
+                        Image(bitmap = bitmap.asImageBitmap(), contentDescription = "SIMBridge Pairing QR", modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp))
+                    }
+                    Text("QR موقت است و با توقف Pairing یا بسته‌شدن صفحه معتبر نخواهد بود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(qrPayload, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
 
@@ -266,3 +335,13 @@ private fun GatewayHome(
         )
     }
 }
+
+
+private fun createQrBitmap(content: String, size: Int): Bitmap? = try {
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    for (x in 0 until size) for (y in 0 until size) {
+        bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    }
+    bitmap
+} catch (_: Exception) { null }

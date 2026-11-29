@@ -89,3 +89,27 @@ Status `FAILED` is sent for a non-OK platform result. Delivery receipts are not 
 - Incoming events are persisted on Android before broadcast to connected clients.
 - On reconnection, Android sends recent stored messages.
 - The first version does not guarantee exactly-once SMS delivery. UI must treat a timeout as “unknown” and not retry automatically without user confirmation.
+
+
+## Independent BLE pairing bootstrap (0.1.11, experimental)
+
+This is a SIMBridge-only protocol and is not compatible with iTell QR codes or iTell BLE UUIDs.
+
+### QR payload
+
+`simbridgepair:v1:<base64url(X.509-encoded P-256 public key)>:<base64url(16-byte nonce)>`
+
+The Android gateway creates an ephemeral P-256 key pair and random nonce for each pairing session. The QR is displayed only after the user explicitly starts Pairing.
+
+### GATT service
+
+- Service: `a2f10001-7d3a-4e91-9b12-6c8e5f204001`
+- Offer characteristic (READ): `a2f10002-7d3a-4e91-9b12-6c8e5f204001`; returns the same QR payload.
+- Peer public key characteristic (WRITE): `a2f10003-7d3a-4e91-9b12-6c8e5f204001`; accepts an X.509-encoded P-256 public key.
+- Status characteristic (READ): `a2f10004-7d3a-4e91-9b12-6c8e5f204001`.
+
+On receipt of a valid peer public key, Android performs ECDH P-256 and derives a 32-byte key using HKDF-SHA256 with the QR nonce as salt and `SIMBridge BLE Pairing v1` as info. Status becomes `KEY_EXCHANGED_PENDING_CONFIRMATION`.
+
+### Important implementation boundary
+
+0.1.11 implements the Android QR offer, BLE advertiser/GATT endpoint, and initial ECDH/HKDF calculation only. The iOS CoreBluetooth scanner/client, transcript authentication, key confirmation, encrypted application records, trusted-device persistence/revocation, and reconnect protocol are not yet implemented. Therefore this is **not yet a completed or production-secure pairing** and must not be used to transmit SMS, contacts, or call data. The existing WebSocket SMS channel is unchanged.

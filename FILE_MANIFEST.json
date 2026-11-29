@@ -1,7 +1,7 @@
 {
   "project": "SIMBridge",
-  "version": "0.1.10-no-auto-itell-ble",
-  "status": "Android Gateway BLE diagnostic auto-start disabled; SMS/WebSocket and call-state monitoring preserved; compatibility and independent pairing architecture prepared",
+  "version": "0.1.11-independent-ble-pairing-bootstrap",
+  "status": "Independent SIMBridge QR offer and BLE GATT/ECDH bootstrap added; iOS BLE client and authenticated pairing are pending",
   "required_android_targets": [
     {
       "model": "SM-A536E/DS",
@@ -34,13 +34,15 @@
     "No VPN/PAC proxy relay implementation in SIMBridge",
     "SMS remains on development WebSocket over local Wi-Fi and is preserved",
     "WebSocket is development-only and not production TLS",
-    "Background iOS delivery needs a push design and internet access"
+    "Background iOS delivery needs a push design and internet access",
+    "SIMBridge BLE pairing is bootstrap-only: no iOS CoreBluetooth client, mutual authentication, key confirmation, encrypted application records, or trusted-device persistence"
   ],
   "test_documents": [
     "docs/DEVICE_COMPATIBILITY_MATRIX_FA.md",
     "docs/DEVICE_TEST_PLAN_FA.md",
     "docs/ITELL_APK_ANALYSIS_AND_PROBE_FA.md",
-    "docs/ROADMAP_AND_DUAL_TRACK_PLAN_FA.md"
+    "docs/ROADMAP_AND_DUAL_TRACK_PLAN_FA.md",
+    "docs/RELEASE_NOTES_0_1_11_FA.md"
   ],
   "device_test_update": "A54 two physical SIMs confirmed at modem level; app-level SubscriptionManager diagnostics added",
   "build_fix": "AGP 9.1.1 / Gradle 9.3.1 / compileSdk 37",
@@ -52,7 +54,8 @@
     "Disable automatic startup of the diagnostic iTell-UUID GATT advertiser; diagnostic source retained but inactive",
     "Remove Bluetooth runtime permission requests from the SMS Gateway startup flow",
     "Use remoteMessaging foreground-service type only until a dedicated SIMBridge BLE module is implemented",
-    "Update Android UI to clearly label BLE pairing as not yet active"
+    "Update Android UI to clearly label BLE pairing as not yet active",
+    "Add opt-in SIMBridge-specific QR pairing offer and BLE GATT bootstrap with P-256 ECDH/HKDF; no automatic BLE startup"
   ],
   "ios_changes": [
     "Separate reconnect cleanup from user-requested disconnect",

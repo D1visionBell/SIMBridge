@@ -32,3 +32,14 @@
 - Pairing واقعی iTell و Pairing مستقل SIMBridge هنوز پیاده‌سازی نشده‌اند.
 
 نقشه راه دو مسیر در `docs/ROADMAP_AND_DUAL_TRACK_PLAN_FA.md` آمده است.
+
+
+## نسخه 0.1.11 — زیرساخت اولیه Pairing مستقل
+
+- QR اختصاصی `simbridgepair:v1` با کلید موقت P-256 و nonce تصادفی اضافه شد.
+- BLE Advertising و GATT Server فقط با فشردن دکمه Pairing فعال می‌شوند؛ شروع Gateway پیامک همچنان مستقل است.
+- سرویس و UUIDهای BLE اختصاصی SIMBridge هستند و از UUIDهای iTell استفاده نمی‌کنند.
+- محاسبه اولیه ECDH و HKDF-SHA256 اضافه شده است.
+- WebSocket پیامک، پورت 8765 و CallStateMonitor حفظ شده‌اند.
+- این نسخه هنوز Pairing کامل نیست؛ کلاینت BLE آیفون، احراز اصالت دوطرفه، تأیید کلید و رمزنگاری داده هنوز در مرحله بعد قرار دارند.
+- جزئیات و محدودیت‌ها: `docs/RELEASE_NOTES_0_1_11_FA.md` و `protocol/PROTOCOL.md`.
