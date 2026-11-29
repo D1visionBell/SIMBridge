@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
     private var pendingBleStart = false
     private var bleManager: SimBridgeBlePairing? = null
     private var bleStatusState: androidx.compose.runtime.MutableState<String>? = null
-    private var qrPayloadState: androidx.compose.runtime.MutableState<String>? = null
+    private var qrPayloadState: androidx.compose.runtime.MutableState<String?>? = null
 
     private val blePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
