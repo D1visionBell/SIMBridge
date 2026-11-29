@@ -6,7 +6,7 @@ import VisionKit
 import AVFoundation
 
 @MainActor
-final class BLEPairingManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     @Published var status = "آماده اسکن QR"
     @Published var isScanningQR = false
     @Published var isPaired = false
