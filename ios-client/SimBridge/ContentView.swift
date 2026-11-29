@@ -39,7 +39,7 @@ struct ContentView: View {
                     TextField("Android hotspot IP (e.g. 10.65.247.178)", text: $host)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.numbersAndPunctuation)
-                    SecureField("Pairing token", text: $token)
+                    SecureField("Pairing token (اختیاری؛ با Pairing BLE لازم نیست)", text: $token)
                     HStack {
                         if gateway.isConnected {
                             Label("Connected", systemImage: "checkmark.circle.fill")
@@ -53,11 +53,11 @@ struct ContentView: View {
                             Button("Cancel", role: .destructive) { gateway.cancelConnection() }
                         } else {
                             Button("Connect") { gateway.connect(host: host, token: token) }
-                                .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !gateway.hasBLEPairingCredential))
                         }
                     }
                     Label(gateway.status, systemImage: gateway.isConnected ? "checkmark.circle.fill" : "wifi.slash")
-                    Text("آدرس IP را از بخش Router در جزئیات Wi-Fi آیفون یا از رابط Wi-Fi/Hotspot در اندروید وارد کنید. پورت 8765 به‌صورت خودکار استفاده می‌شود.")
+                    Text(gateway.hasBLEPairingCredential ? "Pairing امن ذخیره شده است؛ برای اتصال پیامک دیگر نیازی به واردکردن Token نیست. آدرس IP اندروید همچنان لازم است." : "آدرس IP اندروید را وارد کنید. پس از Pairing موفق QR، Token دیگر لازم نخواهد بود. پورت 8765 خودکار استفاده می‌شود.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Text("اتصال مجدد خودکار: \(gateway.reconnectEnabled ? "فعال" : "غیرفعال")").font(.footnote).foregroundStyle(.secondary)
                     Text("Call state: \(gateway.callState)").font(.footnote).foregroundStyle(.secondary)
@@ -153,6 +153,14 @@ struct ContentView: View {
                 if host.isEmpty { host = gateway.savedHost }
                 if token.isEmpty { token = gateway.savedToken }
                 gateway.sceneDidChange(isActive: true, isBackground: false)
+            }
+            .onChange(of: blePairing.pairedSecret) { _, secret in
+                guard let secret else { return }
+                gateway.saveBLEPairingSecret(secret)
+                // If this iPhone already knows the Android Gateway IP, continue straight to SMS connection.
+                if !gateway.isConnected && !gateway.isConnecting && !gateway.savedHost.isEmpty {
+                    gateway.connect(host: gateway.savedHost, token: "")
+                }
             }
             .onChange(of: scenePhase) { _, phase in
                 gateway.sceneDidChange(isActive: phase == .active, isBackground: phase != .active)

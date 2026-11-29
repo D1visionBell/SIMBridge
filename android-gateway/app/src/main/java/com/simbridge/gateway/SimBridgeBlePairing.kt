@@ -177,9 +177,15 @@ class SimBridgeBlePairing(
                             if (expected.isNotEmpty() && MessageDigest.isEqual(expected, value)) {
                                 val serverProofInput = "SIMBridge server proof v1".toByteArray(StandardCharsets.UTF_8) + nonce!! + peer!!
                                 serverProofCharacteristic.value = hmacSha256(key!!, serverProofInput)
-                                statusCharacteristic.value = "PAIRED".toByteArray(StandardCharsets.UTF_8)
-                                onStatus("Pairing مستقل موفق شد؛ هر دو سمت کلید یکدیگر را تأیید کردند")
-                                result = BluetoothGatt.GATT_SUCCESS
+                                val stored = runCatching { PairingSecretStore.save(context, key!!) }.isSuccess
+                                if (stored) {
+                                    statusCharacteristic.value = "PAIRED".toByteArray(StandardCharsets.UTF_8)
+                                    onStatus("Pairing مستقل موفق شد؛ کلید امن برای اتصال خودکار ذخیره شد")
+                                    result = BluetoothGatt.GATT_SUCCESS
+                                } else {
+                                    statusCharacteristic.value = "PAIRING_STORAGE_FAILED".toByteArray(StandardCharsets.UTF_8)
+                                    onStatus("Pairing تأیید شد اما ذخیره امن کلید ناموفق بود")
+                                }
                             } else {
                                 statusCharacteristic.value = "AUTH_FAILED".toByteArray(StandardCharsets.UTF_8)
                                 sessionKey?.fill(0)

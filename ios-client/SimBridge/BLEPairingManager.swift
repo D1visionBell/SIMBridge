@@ -10,6 +10,7 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
     @Published var status = "آماده اسکن QR"
     @Published var isScanningQR = false
     @Published var isPaired = false
+    @Published private(set) var pairedSecret: Data?
     @Published var scannedPayload: String?
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -66,6 +67,12 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
         } catch {
             status = "کلید عمومی QR نامعتبر است: \(error.localizedDescription)"
         }
+    }
+
+
+    func forgetPairing() {
+        pairedSecret = nil
+        stop()
     }
 
     func stop() {
@@ -204,8 +211,13 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
         } else if characteristic.uuid == Self.statusUUID {
             let valueText = String(data: value, encoding: .utf8) ?? "UNKNOWN"
             if valueText == "PAIRED" {
+                guard let sessionKey else {
+                    status = "کلید Pairing برای ذخیره‌سازی موجود نیست"
+                    return
+                }
+                pairedSecret = sessionKey.withUnsafeBytes { Data($0) }
                 isPaired = true
-                status = "Pairing مستقل با موفقیت انجام شد"
+                status = "Pairing مستقل موفق شد؛ مجوز اتصال خودکار آماده است"
                 timeoutTask?.cancel()
             } else if valueText == "AUTH_FAILED" || valueText == "INVALID_PEER_KEY" {
                 status = "تأیید امنیتی ناموفق بود: \(valueText)"

@@ -58,3 +58,7 @@ Workflow از تنظیمات موجود پروژه استفاده می‌کند:
 - APK ساخته‌شده هنوز تأیید سازگاری با A53 و A54 محسوب نمی‌شود؛ نصب و آزمون واقعی روی هر دو لازم است.
 - کلید امضای Release، رمزها، فایل‌های keystore و اطلاعات خصوصی را هرگز به مخزن یا فایل Workflow اضافه نکنید. برای انتشار عمومی، امضای Release و مدیریت امن GitHub Secrets باید جداگانه تنظیم شود.
 - مخزن را تا زمان بررسی کد و تکمیل سیاست‌های مجوز SMS/تماس Google Play خصوصی نگه دارید؛ عمومی بودن مخزن به معنی تأیید برنامه در Google Play نیست.
+
+
+## 0.1.13 – BLE-backed WebSocket authentication
+After a successful SIMBridge BLE pairing, the iOS client stores the pairing secret in Keychain and Android stores it encrypted with Android Keystore. WebSocket authentication can then use a fresh HMAC-SHA256 challenge-response, so the user no longer needs to type the legacy token. The Android IP address and Connect action are still required. The legacy token remains as a fallback. Note: this release authenticates the WebSocket session; it does not yet encrypt SMS payloads end-to-end.

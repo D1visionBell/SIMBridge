@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import Security
+import CryptoKit
 
 @MainActor
 final class GatewayClient: ObservableObject {
@@ -13,12 +14,14 @@ final class GatewayClient: ObservableObject {
     @Published var diagnostics: [String] = []
     @Published private(set) var savedHost = ""
     @Published private(set) var savedToken = ""
+    @Published private(set) var hasBLEPairingCredential = false
     @Published private(set) var reconnectEnabled = false
 
     init() {
         messages = IOSMessageStore.load()
         savedHost = keychainRead(account: "gateway-host") ?? ""
         savedToken = keychainRead(account: "gateway-token") ?? ""
+        hasBLEPairingCredential = keychainRead(account: "ble-pairing-secret") != nil
         shouldAutoReconnect = UserDefaults.standard.bool(forKey: "simbridge.autoReconnect")
         reconnectEnabled = shouldAutoReconnect
         apnsObserver = NotificationCenter.default.addObserver(forName: .simBridgeAPNSTokenUpdated, object: nil, queue: .main) { [weak self] _ in
@@ -69,7 +72,7 @@ final class GatewayClient: ObservableObject {
 
     private func scheduleReconnect() {
         guard shouldAutoReconnect, sceneIsActive, reconnectTask == nil,
-              !savedHost.isEmpty, !savedToken.isEmpty else { return }
+              !savedHost.isEmpty, (!savedToken.isEmpty || hasBLEPairingCredential) else { return }
         reconnectTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var delay: UInt64 = 2
@@ -97,6 +100,35 @@ final class GatewayClient: ObservableObject {
         UserDefaults.standard.set(true, forKey: "simbridge.autoReconnect")
         shouldAutoReconnect = true
         reconnectEnabled = true
+    }
+
+    func clearBLEPairingCredential() {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: "com.d1visionbell.simbridge",
+                                    kSecAttrAccount as String: "ble-pairing-secret"]
+        SecItemDelete(query as CFDictionary)
+        hasBLEPairingCredential = false
+        record("BLE pairing credential removed from Keychain")
+    }
+
+    func saveBLEPairingSecret(_ secret: Data) {
+        guard secret.count == 32 else {
+            record("BLE pairing secret rejected: invalid length")
+            return
+        }
+        let encoded = secret.base64EncodedString()
+        if keychainWrite(value: encoded, account: "ble-pairing-secret") {
+            hasBLEPairingCredential = true
+            record("BLE pairing credential stored in iOS Keychain")
+        } else {
+            record("BLE pairing credential could not be stored in Keychain")
+        }
+    }
+
+    private func loadBLEPairingSecret() -> Data? {
+        guard let encoded = keychainRead(account: "ble-pairing-secret"),
+              let data = Data(base64Encoded: encoded), data.count == 32 else { return nil }
+        return data
     }
 
     private func keychainRead(account: String) -> String? {
@@ -143,9 +175,9 @@ final class GatewayClient: ObservableObject {
         }
 
         pairingToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !pairingToken.isEmpty else {
-            status = "Pairing token is empty"
-            record("Connect aborted: pairing token is empty")
+        guard !pairingToken.isEmpty || hasBLEPairingCredential else {
+            status = "ابتدا QR را Pair کنید یا Token را وارد کنید"
+            record("Connect aborted: no BLE credential or token")
             return
         }
         if !isAutomatic { persistConnectionSettings(host: cleanedHost, token: pairingToken) }
@@ -321,8 +353,21 @@ final class GatewayClient: ObservableObject {
             }
             authenticationRequested = true
             status = "Gateway found; authenticating…"
-            record("AUTH requested tokenLength=\(pairingToken.count) (token not logged)")
-            sendRaw(["type": "AUTH", "token": pairingToken])
+            if let challengeText = root["challenge"] as? String,
+               let challenge = Self.decodeBase64URL(challengeText),
+               let secret = loadBLEPairingSecret() {
+                let message = Data("SIMBridge WS auth v1".utf8) + challenge
+                let proof = Data(HMAC<SHA256>.authenticationCode(for: message, using: SymmetricKey(data: secret)))
+                record("BLE challenge-response authentication requested (secret not logged)")
+                sendRaw(["type": "BLE_AUTH", "proof": Self.encodeBase64URL(proof)])
+            } else if !pairingToken.isEmpty {
+                record("Legacy token authentication requested (token not logged)")
+                sendRaw(["type": "AUTH", "token": pairingToken])
+            } else {
+                status = "Pairing BLE روی این آیفون ذخیره نشده؛ QR را دوباره اسکن کنید"
+                record("AUTH unavailable: no BLE credential or token")
+                closeConnection(reason: "missing-credential", finalStatus: status)
+            }
         case "AUTH_OK":
             isConnected = true
             isConnecting = false
@@ -371,6 +416,18 @@ final class GatewayClient: ObservableObject {
         default:
             record("PROTOCOL unhandled type=\(type)")
         }
+    }
+
+    private static func decodeBase64URL(_ value: String) -> Data? {
+        var text = value.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let remainder = text.count % 4
+        if remainder != 0 { text += String(repeating: "=", count: 4 - remainder) }
+        return Data(base64Encoded: text)
+    }
+
+    private static func encodeBase64URL(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
     private func decodeMessage(_ row: [String: Any]) -> BridgeMessage? {
