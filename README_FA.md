@@ -20,3 +20,15 @@
 ### بررسی فنی iTell و آزمون BLE
 
 گزارش تحلیل APK و روش اجرای تست سازگاری اولیه iTell iOS در `docs/ITELL_APK_ANALYSIS_AND_PROBE_FA.md` قرار دارد. نسخه 0.1.9 شامل GATT diagnostic probe است و هنوز کلاینت تماس/صوت یا handshake اختصاصی iTell محسوب نمی‌شود.
+
+
+## نسخه 0.1.10 — توقف BLE آزمایشی خودکار
+
+- اجرای خودکار GATT/Advertising با UUIDهای مشاهده‌شده در iTell از سرویس اصلی حذف شد.
+- درخواست مجوز Bluetooth دیگر شرط شروع Gateway پیامک نیست.
+- نوع Foreground Service به `remoteMessaging` محدود شد تا زمان پیاده‌سازی ماژول BLE مستقل.
+- WebSocket پیامک روی پورت 8765 و CallStateMonitor حفظ شده‌اند.
+- کد تشخیصی قدیمی برای مطالعه باقی مانده، اما هیچ ارجاع اجرایی از Gateway ندارد.
+- Pairing واقعی iTell و Pairing مستقل SIMBridge هنوز پیاده‌سازی نشده‌اند.
+
+نقشه راه دو مسیر در `docs/ROADMAP_AND_DUAL_TRACK_PLAN_FA.md` آمده است.

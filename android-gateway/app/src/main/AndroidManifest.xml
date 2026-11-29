@@ -13,7 +13,6 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -36,7 +35,7 @@
         <service
             android:name=".GatewayForegroundService"
             android:exported="false"
-            android:foregroundServiceType="remoteMessaging|connectedDevice" />
+            android:foregroundServiceType="remoteMessaging" />
 
         <receiver
             android:name=".SmsReceivedReceiver"
