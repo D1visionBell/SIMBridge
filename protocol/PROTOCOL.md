@@ -75,7 +75,25 @@ Status `FAILED` is sent for a non-OK platform result. Delivery receipts are not 
 {"type":"CALL_STATE_CHANGED","subscriptionId":7,"slotIndex":0,"state":"RINGING","phoneNumber":"+98912...","timestamp":1795600000000}
 ```
 
-`state` is one of `RINGING`, `OFFHOOK`, `IDLE`. `phoneNumber` is optional and is populated only when Android exposes the incoming number and the user has granted the optional `READ_CALL_LOG` permission. The iOS client can match the number against synchronized contacts. This is status-only; it does not answer or reject a cellular call.
+`state` is one of `RINGING`, `OFFHOOK`, `IDLE`. `phoneNumber` is optional and is populated only when Android exposes the incoming number and the user has granted the optional `READ_CALL_LOG` permission. The iOS client can match the number against synchronized contacts.
+
+### CALL_CONTROL_REQUEST (0.1.20)
+
+```json
+{"type":"CALL_CONTROL_REQUEST","requestId":"uuid","action":"ANSWER"}
+```
+
+`action` is one of `ANSWER`, `DECLINE`, or `HANGUP`. The request is sent by iOS through the authenticated AES-GCM BLE DATA channel. Android executes it through `InCallService` only while SIMBridge holds the user-approved `ROLE_DIALER` role.
+
+### CALL_CONTROL_RESULT
+
+```json
+{"type":"CALL_CONTROL_RESULT","requestId":"uuid","action":"ANSWER","success":true,"detail":"ANSWER_REQUEST_ACCEPTED","timestamp":1795600000000}
+```
+
+This acknowledges whether Android accepted the Telecom action. The subsequent `CALL_STATE_CHANGED` event remains the authoritative indication of the resulting call state. A failed result includes `success:false` and a diagnostic `detail`, such as `DEFAULT_DIALER_REQUIRED`, `IN_CALL_SERVICE_NOT_READY`, or `NO_MATCHING_CALL`.
+
+Call control is signaling only. It does not transport cellular call audio to the iPhone.
 
 ### SYNC_MESSAGES
 

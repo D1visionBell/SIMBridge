@@ -357,6 +357,8 @@ class SimBridgeBlePairing(
     private fun handleSecureData(device: android.bluetooth.BluetoothDevice, frame: ByteArray): Int {
         val key = sessionKey ?: PairingSecretStore.load(context) ?: return BluetoothGatt.GATT_FAILURE
         var requestId = ""
+        var requestType = ""
+        var requestAction = ""
         return try {
             if (frame.size < 8 + 12 + 16) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
             val buffer = ByteBuffer.wrap(frame)
@@ -371,7 +373,8 @@ class SimBridgeBlePairing(
             lastClientSequence.set(sequence)
             val request = JSONObject(String(plain, StandardCharsets.UTF_8))
             plain.fill(0)
-            when (request.optString("type")) {
+            requestType = request.optString("type")
+            when (requestType) {
                 "PING" -> sendSecureJson(JSONObject().put("type", "PONG"))
                 "CONTACTS_REQUEST" -> sendContacts()
                 "SMS_SEND_REQUEST" -> {
@@ -379,12 +382,37 @@ class SimBridgeBlePairing(
                     SmsSender(context).send(requestId, request.getInt("subscriptionId"), request.getString("to"), request.getString("body"))
                     onStatus("درخواست ارسال پیامک از BLE دریافت شد")
                 }
+                "CALL_CONTROL_REQUEST" -> {
+                    requestId = request.optString("requestId").ifBlank { UUID.randomUUID().toString() }
+                    val action = request.optString("action")
+                    requestAction = action
+                    val (success, detail) = CallControlBridge.execute(context, action)
+                    Log.i(TAG, "CALL_CONTROL action=$action success=$success detail=$detail")
+                    sendSecureJson(JSONObject().apply {
+                        put("type", "CALL_CONTROL_RESULT")
+                        put("requestId", requestId)
+                        put("action", action)
+                        put("success", success)
+                        put("detail", detail)
+                        put("timestamp", System.currentTimeMillis())
+                    })
+                    onStatus(if (success) "فرمان تماس $action اجرا/پذیرفته شد" else "فرمان تماس ناموفق: $detail")
+                }
                 else -> return BluetoothGatt.GATT_FAILURE
             }
             BluetoothGatt.GATT_SUCCESS
         } catch (e: Exception) {
             Log.w(TAG, "Secure BLE application frame rejected", e)
-            if (requestId.isNotBlank()) {
+            if (requestType == "CALL_CONTROL_REQUEST" && requestId.isNotBlank()) {
+                sendSecureJson(JSONObject().apply {
+                    put("type", "CALL_CONTROL_RESULT")
+                    put("requestId", requestId)
+                    put("action", requestAction)
+                    put("success", false)
+                    put("detail", e.localizedMessage ?: "CALL_CONTROL_FAILED")
+                    put("timestamp", System.currentTimeMillis())
+                })
+            } else if (requestType == "SMS_SEND_REQUEST" && requestId.isNotBlank()) {
                 runCatching { MessageStore(context).updateStatus(requestId, "FAILED") }
                 sendSecureJson(JSONObject().put("type", "SMS_SEND_RESULT").put("requestId", requestId).put("status", "FAILED"))
             } else {

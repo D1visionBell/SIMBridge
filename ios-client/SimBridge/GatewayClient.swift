@@ -2,9 +2,11 @@ import Foundation
 import Combine
 import Security
 import CryptoKit
+@preconcurrency import CallKit
+import AVFAudio
 
 @MainActor
-final class GatewayClient: ObservableObject {
+final class GatewayClient: ObservableObject, @preconcurrency CXProviderDelegate {
     @Published private(set) var isConnected = false
     @Published private(set) var isConnecting = false
     @Published var status = "Disconnected"
@@ -18,6 +20,13 @@ final class GatewayClient: ObservableObject {
     @Published var callState = "—"
     @Published private(set) var callNumber = ""
     @Published private(set) var callSlotIndex: Int?
+    @Published var callControlStatus = "کنترل تماس آماده است"
+    var callControlSender: ((String, String) -> Bool)?
+    private var callProvider: CXProvider?
+    private let callController = CXCallController()
+    private var currentCallUUID: UUID?
+    private var callAnswerRequested = false
+    private var pendingCallActions: [String: CXCallAction] = [:]
     var callContactName: String? {
         guard !callNumber.isEmpty else { return nil }
         let digits = callNumber.filter(\.isNumber)
@@ -34,6 +43,7 @@ final class GatewayClient: ObservableObject {
     @Published private(set) var reconnectEnabled = false
 
     init() {
+        configureCallKit()
         messages = IOSMessageStore.load()
         savedHost = keychainRead(account: "gateway-host") ?? ""
         savedToken = keychainRead(account: "gateway-token") ?? ""
@@ -43,6 +53,118 @@ final class GatewayClient: ObservableObject {
         apnsObserver = NotificationCenter.default.addObserver(forName: .simBridgeAPNSTokenUpdated, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.registerAPNSTokenIfConnected() }
         }
+    }
+
+    private func configureCallKit() {
+        let configuration = CXProviderConfiguration(localizedName: "SIMBridge")
+        configuration.supportsVideo = false
+        configuration.maximumCallGroups = 1
+        configuration.maximumCallsPerCallGroup = 1
+        configuration.supportedHandleTypes = [.phoneNumber, .generic]
+        let provider = CXProvider(configuration: configuration)
+        provider.setDelegate(self, queue: nil)
+        callProvider = provider
+        record("CALLKIT provider configured")
+    }
+
+    private func reportIncomingCall() {
+        guard currentCallUUID == nil, let callProvider else { return }
+        callAnswerRequested = false
+        let uuid = UUID()
+        currentCallUUID = uuid
+        let value = callNumber.isEmpty ? "شماره ناشناس" : callNumber
+        let handleType: CXHandle.HandleType = callNumber.isEmpty ? .generic : .phoneNumber
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: handleType, value: value)
+        update.localizedCallerName = callContactName
+        update.hasVideo = false
+        callProvider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let error {
+                    self.record("CALLKIT incoming report failed: \(error.localizedDescription)")
+                    if self.currentCallUUID == uuid { self.currentCallUUID = nil }
+                } else {
+                    self.record("CALLKIT incoming call reported uuid=\(uuid.uuidString)")
+                }
+            }
+        }
+    }
+
+    func requestCallControl(_ action: String) {
+        guard let uuid = currentCallUUID else {
+            let requestID = UUID().uuidString
+            guard let sender = callControlSender, sender(action, requestID) else {
+                callControlStatus = "فرمان ارسال نشد؛ اتصال BLE را بررسی کنید"
+                record("CALL_CONTROL direct fallback failed action=\(action)")
+                return
+            }
+            callControlStatus = "فرمان \(action) ارسال شد؛ در انتظار تأیید Android…"
+            record("CALL_CONTROL direct fallback sent action=\(action) requestId=\(requestID)")
+            return
+        }
+        let callAction: CXCallAction
+        switch action {
+        case "ANSWER": callAction = CXAnswerCallAction(call: uuid)
+        case "DECLINE", "HANGUP": callAction = CXEndCallAction(call: uuid)
+        default:
+            callControlStatus = "فرمان تماس ناشناخته است"
+            return
+        }
+        callController.request(CXTransaction(action: callAction)) { [weak self] error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let error {
+                    self.callControlStatus = "ثبت فرمان تماس در iOS ناموفق بود: \(error.localizedDescription)"
+                    self.record("CALL_CONTROL CallKit transaction failed: \(error.localizedDescription)")
+                } else {
+                    self.record("CALL_CONTROL CallKit transaction submitted action=\(action)")
+                }
+            }
+        }
+        callControlStatus = "درخواست \(action) به CallKit ارسال شد…"
+    }
+
+    private func submitCallKitAction(_ action: CXCallAction, command: String) {
+        if command == "ANSWER" { callAnswerRequested = true }
+        let requestID = UUID().uuidString
+        guard let sender = callControlSender, sender(command, requestID) else {
+            action.fail()
+            callControlStatus = "فرمان \(command) ارسال نشد؛ اتصال امن BLE در دسترس نیست"
+            record("CALLKIT action failed before send command=\(command)")
+            return
+        }
+        pendingCallActions[requestID] = action
+        callControlStatus = "فرمان \(command) ارسال شد؛ در انتظار تأیید Android…"
+        record("CALLKIT action sent command=\(command) requestId=\(requestID)")
+    }
+
+    func providerDidReset(_ provider: CXProvider) {
+        pendingCallActions.values.forEach { $0.fail() }
+        pendingCallActions.removeAll()
+        currentCallUUID = nil
+        callAnswerRequested = false
+        callState = "—"
+        callNumber = ""
+        callSlotIndex = nil
+        record("CALLKIT provider reset")
+    }
+
+    func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+        submitCallKitAction(action, command: "ANSWER")
+    }
+
+    func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
+        let command = (callState == "RINGING" && !callAnswerRequested) ? "DECLINE" : "HANGUP"
+        submitCallKitAction(action, command: command)
+    }
+
+    func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+        record("CALLKIT audio session activated; Android call control is enabled, audio bridge is a separate pending stage")
+    }
+
+    func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+        record("CALLKIT audio session deactivated")
     }
 
     private func registerAPNSTokenIfConnected() {
@@ -439,8 +561,31 @@ final class GatewayClient: ObservableObject {
             callState = root["state"] as? String ?? "—"
             callNumber = root["phoneNumber"] as? String ?? ""
             callSlotIndex = root["slotIndex"] as? Int
-            if callState == "IDLE" { callNumber = "" }
+            if callState == "RINGING" {
+                reportIncomingCall()
+            } else if callState == "OFFHOOK" {
+                callAnswerRequested = true
+            } else if callState == "IDLE" {
+                if let uuid = currentCallUUID {
+                    callProvider?.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
+                    record("CALLKIT call ended uuid=\(uuid.uuidString)")
+                }
+                currentCallUUID = nil
+                callAnswerRequested = false
+                callNumber = ""
+                callSlotIndex = nil
+            }
             record("CALL state=\(callState) slot=\(callSlotIndex.map { String($0 + 1) } ?? "?") numberPresent=\(!callNumber.isEmpty)")
+        case "CALL_CONTROL_RESULT":
+            let requestID = root["requestId"] as? String ?? ""
+            let actionName = root["action"] as? String ?? "UNKNOWN"
+            let success = root["success"] as? Bool ?? false
+            let detail = root["detail"] as? String ?? "No detail from Android"
+            if let pending = pendingCallActions.removeValue(forKey: requestID) {
+                if success { pending.fulfill() } else { pending.fail() }
+            }
+            callControlStatus = success ? "فرمان \(actionName) توسط Android پذیرفته شد" : "فرمان \(actionName) ناموفق بود: \(detail)"
+            record("CALL_CONTROL_RESULT action=\(actionName) success=\(success) detail=\(detail)")
         case "ERROR":
             let message = root["message"] as? String ?? "Gateway error"
             record("GATEWAY ERROR: \(message)")

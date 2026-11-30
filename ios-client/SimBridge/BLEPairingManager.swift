@@ -282,6 +282,15 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
                                "subscriptionId": subscriptionId, "to": to, "body": body])
     }
 
+    func sendCallControl(action: String, requestId: String) -> Bool {
+        guard isDataChannelReady else {
+            status = "فرمان تماس ارسال نشد؛ کانال امن BLE آماده نیست"
+            return false
+        }
+        guard ["ANSWER", "DECLINE", "HANGUP"].contains(action) else { return false }
+        return sendSecureJSON(["type": "CALL_CONTROL_REQUEST", "requestId": requestId, "action": action])
+    }
+
     @discardableResult
     private func sendSecureJSON(_ object: [String: Any]) -> Bool {
         guard let peripheral, let characteristic = dataCharacteristic, let sessionKey, isDataChannelReady,

@@ -61,12 +61,26 @@ struct ContentView: View {
                     Text(blePairing.isDataChannelReady ? "کانال BLE فعال است؛ ارسال و دریافت پیامک بدون Hotspot انجام می‌شود. اتصال Wi-Fi فقط مسیر جایگزین است." : "برای انتقال پیامک بدون Hotspot، ابتدا QR را Pair کنید. اتصال Wi-Fi اختیاری و صرفاً مسیر جایگزین است.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Text("اتصال مجدد خودکار: \(gateway.reconnectEnabled ? "فعال" : "غیرفعال")").font(.footnote).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("وضعیت تماس: \(callStateLabel(gateway.callState))")
-                        if gateway.callState == "RINGING" {
+                        if gateway.callState == "RINGING" || gateway.callState == "OFFHOOK" {
                             Text(gateway.callContactName ?? (gateway.callNumber.isEmpty ? "شماره تماس‌گیرنده در دسترس نیست" : gateway.callNumber))
                                 .font(.headline)
                             if let slot = gateway.callSlotIndex { Text("سیم‌کارت: Slot \(slot + 1)").font(.caption).foregroundStyle(.secondary) }
+                            HStack {
+                                if gateway.callState == "RINGING" {
+                                    Button("پاسخ", systemImage: "phone.fill") { gateway.requestCallControl("ANSWER") }
+                                        .buttonStyle(.borderedProminent).tint(.green)
+                                    Button("رد تماس", systemImage: "phone.down.fill", role: .destructive) { gateway.requestCallControl("DECLINE") }
+                                        .buttonStyle(.bordered)
+                                } else {
+                                    Button("قطع تماس", systemImage: "phone.down.fill", role: .destructive) { gateway.requestCallControl("HANGUP") }
+                                        .buttonStyle(.borderedProminent)
+                                }
+                            }
+                            Text(gateway.callControlStatus).font(.caption).foregroundStyle(.secondary)
+                            Text("کنترل تماس فعال است؛ صدای مکالمه هنوز از مسیر صوتی جداگانه منتقل می‌شود.")
+                                .font(.caption2).foregroundStyle(.orange)
                         }
                     }
                     .font(.footnote)
@@ -175,18 +189,6 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("SIMBridge")
-            .overlay {
-                if gateway.callState == "RINGING" {
-                    IncomingCallOverlay(
-                        contactName: gateway.callContactName,
-                        phoneNumber: gateway.callNumber,
-                        slotIndex: gateway.callSlotIndex
-                    )
-                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
-                    .zIndex(100)
-                }
-            }
-            .animation(.easeInOut(duration: 0.2), value: gateway.callState == "RINGING")
             .sheet(isPresented: $showQRScanner) {
                 NavigationStack {
                     SIMBridgeQRScanner { payload in
@@ -206,6 +208,9 @@ struct ContentView: View {
                 if host.isEmpty { host = gateway.savedHost }
                 if token.isEmpty { token = gateway.savedToken }
                 blePairing.onMessage = { object in gateway.receiveBLEMessage(object) }
+                gateway.callControlSender = { action, requestID in
+                    blePairing.sendCallControl(action: action, requestId: requestID)
+                }
                 gateway.sceneDidChange(isActive: true, isBackground: false)
             }
             .onChange(of: blePairing.pairedSecret) { _, secret in
@@ -226,79 +231,5 @@ private func callStateLabel(_ state: String) -> String {
     case "OFFHOOK": return "مکالمه فعال"
     case "IDLE": return "بدون تماس"
     default: return "نامشخص"
-    }
-}
-
-
-private struct IncomingCallOverlay: View {
-    let contactName: String?
-    let phoneNumber: String
-    let slotIndex: Int?
-
-    private var displayName: String {
-        if let contactName, !contactName.isEmpty { return contactName }
-        if !phoneNumber.isEmpty { return phoneNumber }
-        return "شماره ناشناس"
-    }
-
-    var body: some View {
-        ZStack {
-            Color(red: 0.055, green: 0.075, blue: 0.11)
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                Spacer()
-                Text("SIMBridge")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.7))
-
-                Image(systemName: "phone.arrow.down.left.fill")
-                    .font(.system(size: 38, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 104, height: 104)
-                    .background(.white.opacity(0.12), in: Circle())
-                    .padding(.top, 42)
-
-                Text("تماس ورودی")
-                    .font(.title3)
-                    .foregroundStyle(.white.opacity(0.8))
-                    .padding(.top, 28)
-
-                Text(displayName)
-                    .font(.system(size: 30, weight: .semibold))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 12)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.75)
-
-                if let contactName, !phoneNumber.isEmpty {
-                    Text(phoneNumber)
-                        .font(.title3.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.72))
-                        .padding(.top, 8)
-                }
-
-                if let slotIndex {
-                    Label("سیم‌کارت \(slotIndex + 1)", systemImage: "simcard")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.7))
-                        .padding(.top, 18)
-                }
-
-                Spacer()
-                HStack(spacing: 8) {
-                    Circle().fill(.green).frame(width: 8, height: 8)
-                    Text("در حال زنگ خوردن")
-                        .font(.subheadline.weight(.medium))
-                }
-                .foregroundStyle(.white.opacity(0.9))
-                .padding(.bottom, 58)
-            }
-            .padding(.top, 24)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("تماس ورودی از \(displayName)")
     }
 }
