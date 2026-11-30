@@ -77,3 +77,7 @@ Fixes BLE contact-sync crashes by bounding notification fragments to the negotia
 ## تماس‌ها / Call status (0.1.18)
 
 نسخه 0.1.18 وضعیت تماس هر سیم‌کارت را از Android به آیفون از مسیر BLE رمزنگاری‌شده می‌فرستد. نمایش شماره تماس‌گیرنده اختیاری است و به مجوز حساس `READ_CALL_LOG` وابسته است؛ بدون آن، وضعیت تماس و اسلات سیم‌کارت همچنان گزارش می‌شود. آیفون شماره را با مخاطبین همگام‌شده تطبیق می‌دهد. پاسخ، رد، تماس خروجی و انتقال صدا هنوز در این نسخه پیاده‌سازی نشده‌اند.
+
+## Version 0.1.19 — Incoming call screen
+
+When `CALL_STATE_CHANGED` with `RINGING` reaches iOS, the app now presents an in-app full-screen incoming-call view. It resolves the caller against synced contacts and displays the phone number and SIM slot when available. The view closes when `IDLE` arrives. Answer/reject controls are not implemented yet. See `docs/RELEASE_NOTES_0_1_19_FA.md` for the test plan.
