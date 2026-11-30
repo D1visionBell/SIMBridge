@@ -72,10 +72,10 @@ Status `FAILED` is sent for a non-OK platform result. Delivery receipts are not 
 ### CALL_STATE_CHANGED
 
 ```json
-{"type":"CALL_STATE_CHANGED","subscriptionId":7,"slotIndex":0,"state":"RINGING","timestamp":1795600000000}
+{"type":"CALL_STATE_CHANGED","subscriptionId":7,"slotIndex":0,"state":"RINGING","phoneNumber":"+98912...","timestamp":1795600000000}
 ```
 
-`state` is one of `RINGING`, `OFFHOOK`, `IDLE`. This is status-only; it does not answer or reject a cellular call.
+`state` is one of `RINGING`, `OFFHOOK`, `IDLE`. `phoneNumber` is optional and is populated only when Android exposes the incoming number and the user has granted the optional `READ_CALL_LOG` permission. The iOS client can match the number against synchronized contacts. This is status-only; it does not answer or reject a cellular call.
 
 ### SYNC_MESSAGES
 

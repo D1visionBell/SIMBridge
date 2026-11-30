@@ -72,3 +72,8 @@ After a successful SIMBridge BLE pairing, the iOS client stores the pairing secr
 ## Version 0.1.17
 
 Fixes BLE contact-sync crashes by bounding notification fragments to the negotiated ATT MTU and the 512-byte GATT attribute-value limit. Notification errors are handled without crashing the gateway. The encrypted frame format and SMS path remain unchanged.
+
+
+## تماس‌ها / Call status (0.1.18)
+
+نسخه 0.1.18 وضعیت تماس هر سیم‌کارت را از Android به آیفون از مسیر BLE رمزنگاری‌شده می‌فرستد. نمایش شماره تماس‌گیرنده اختیاری است و به مجوز حساس `READ_CALL_LOG` وابسته است؛ بدون آن، وضعیت تماس و اسلات سیم‌کارت همچنان گزارش می‌شود. آیفون شماره را با مخاطبین همگام‌شده تطبیق می‌دهد. پاسخ، رد، تماس خروجی و انتقال صدا هنوز در این نسخه پیاده‌سازی نشده‌اند.

@@ -16,6 +16,17 @@ final class GatewayClient: ObservableObject {
     private var expectedContactBatches = 0
     private var contactBatches: [Int: [[String: Any]]] = [:]
     @Published var callState = "—"
+    @Published private(set) var callNumber = ""
+    @Published private(set) var callSlotIndex: Int?
+    var callContactName: String? {
+        guard !callNumber.isEmpty else { return nil }
+        let digits = callNumber.filter(\.isNumber)
+        guard digits.count >= 7 else { return nil }
+        return contacts.first(where: {
+            let candidate = $0.phone.filter(\.isNumber)
+            return candidate == digits || (candidate.count >= 7 && digits.suffix(7) == candidate.suffix(7))
+        })?.name
+    }
     @Published var diagnostics: [String] = []
     @Published private(set) var savedHost = ""
     @Published private(set) var savedToken = ""
@@ -426,6 +437,10 @@ final class GatewayClient: ObservableObject {
             record("APNS device token accepted by Android Gateway")
         case "CALL_STATE_CHANGED":
             callState = root["state"] as? String ?? "—"
+            callNumber = root["phoneNumber"] as? String ?? ""
+            callSlotIndex = root["slotIndex"] as? Int
+            if callState == "IDLE" { callNumber = "" }
+            record("CALL state=\(callState) slot=\(callSlotIndex.map { String($0 + 1) } ?? "?") numberPresent=\(!callNumber.isEmpty)")
         case "ERROR":
             let message = root["message"] as? String ?? "Gateway error"
             record("GATEWAY ERROR: \(message)")

@@ -61,7 +61,15 @@ struct ContentView: View {
                     Text(blePairing.isDataChannelReady ? "کانال BLE فعال است؛ ارسال و دریافت پیامک بدون Hotspot انجام می‌شود. اتصال Wi-Fi فقط مسیر جایگزین است." : "برای انتقال پیامک بدون Hotspot، ابتدا QR را Pair کنید. اتصال Wi-Fi اختیاری و صرفاً مسیر جایگزین است.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Text("اتصال مجدد خودکار: \(gateway.reconnectEnabled ? "فعال" : "غیرفعال")").font(.footnote).foregroundStyle(.secondary)
-                    Text("Call state: \(gateway.callState)").font(.footnote).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("وضعیت تماس: \(callStateLabel(gateway.callState))")
+                        if gateway.callState == "RINGING" {
+                            Text(gateway.callContactName ?? (gateway.callNumber.isEmpty ? "شماره تماس‌گیرنده در دسترس نیست" : gateway.callNumber))
+                                .font(.headline)
+                            if let slot = gateway.callSlotIndex { Text("سیم‌کارت: Slot \(slot + 1)").font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .font(.footnote)
                 }
 
                 Section("Connection diagnostics") {
@@ -197,5 +205,14 @@ struct ContentView: View {
                 gateway.sceneDidChange(isActive: phase == .active, isBackground: phase != .active)
             }
         }
+    }
+}
+
+private func callStateLabel(_ state: String) -> String {
+    switch state {
+    case "RINGING": return "تماس ورودی"
+    case "OFFHOOK": return "مکالمه فعال"
+    case "IDLE": return "بدون تماس"
+    default: return "نامشخص"
     }
 }

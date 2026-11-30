@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
     private var activeSimsState: androidx.compose.runtime.MutableState<List<ActiveSimInfo>>? = null
     private var pendingStartAfterPermission = false
     private var pendingBleStart = false
+    private var callLogPermissionStatusState: androidx.compose.runtime.MutableState<String>? = null
     private var bleManager: SimBridgeBlePairing? = null
     private var bleStatusState: androidx.compose.runtime.MutableState<String>? = null
     private var qrPayloadState: androidx.compose.runtime.MutableState<String?>? = null
@@ -46,6 +47,12 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         if (granted) bleManager?.sendContacts()
         else bleStatusState?.value = "مجوز مخاطبین صادر نشد؛ انتقال مخاطبین انجام نشد"
+    }
+
+    private val callLogPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        callLogPermissionStatusState?.value = if (granted) "مجوز نمایش شماره تماس‌گیرنده فعال شد؛ Gateway را یک‌بار متوقف و دوباره شروع کنید" else "مجوز اختیاری نمایش شماره داده نشد؛ وضعیت تماس همچنان قابل تشخیص است"
     }
 
     private val permissionLauncher = registerForActivityResult(
@@ -83,6 +90,8 @@ class MainActivity : ComponentActivity() {
             val gatewayAddresses = GatewayRuntimeState.addresses
             val gatewayError = GatewayRuntimeState.lastError
             val bleStatus = remember { mutableStateOf("Pairing هنوز شروع نشده است") }
+            val callLogStatus = remember { mutableStateOf(callLogPermissionSummary()) }
+            callLogPermissionStatusState = callLogStatus
             val qrPayload = remember { mutableStateOf<String?>(null) }
             bleStatusState = bleStatus
             qrPayloadState = qrPayload
@@ -107,7 +116,9 @@ class MainActivity : ComponentActivity() {
                     qrPayload = qrPayload.value,
                     onStartPairing = { startBlePairing() },
                     onStopPairing = { bleManager?.stop(); qrPayload.value = null; bleStatus.value = "Pairing متوقف شد" },
-                    onSyncContacts = { requestContactsAccess() }
+                    onSyncContacts = { requestContactsAccess() },
+                    callLogPermissionStatus = callLogStatus.value,
+                    onEnableCallerId = { requestCallLogAccess() }
                 )
             }
         }
@@ -118,6 +129,18 @@ class MainActivity : ComponentActivity() {
         bleManager = null
         super.onDestroy()
     }
+
+    private fun requestCallLogAccess() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
+            callLogPermissionStatusState?.value = "مجوز نمایش شماره تماس‌گیرنده فعال است"
+        } else {
+            callLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
+        }
+    }
+
+    private fun callLogPermissionSummary(): String = if (
+        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+    ) "مجوز نمایش شماره تماس‌گیرنده فعال است" else "مجوز اختیاری نمایش شماره تماس‌گیرنده فعال نیست"
 
     private fun requestContactsAccess() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
@@ -218,6 +241,8 @@ private fun GatewayHome(
     onStartPairing: () -> Unit,
     onStopPairing: () -> Unit,
     onSyncContacts: () -> Unit,
+    callLogPermissionStatus: String,
+    onEnableCallerId: () -> Unit,
 ) {
     var disclosed by remember { mutableStateOf(false) }
     var providerUrl by remember { mutableStateOf(pushProviderUrl) }
@@ -279,6 +304,14 @@ private fun GatewayHome(
 
         Button(onClick = onGrant, enabled = disclosed, modifier = Modifier.fillMaxWidth()) {
             Text("درخواست مجوزهای SMS و وضعیت تلفن")
+        }
+        ElevatedCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("نمایش شماره تماس‌گیرنده (اختیاری)", style = MaterialTheme.typography.titleMedium)
+                Text("برای دریافت شماره تماس ورودی، اندروید ممکن است مجوز حساس READ_CALL_LOG را لازم بداند. بدون این مجوز، وضعیت زنگ‌خوردن و سیم‌کارت همچنان گزارش می‌شود؛ شماره فقط در صورت ارائه توسط سیستم ارسال خواهد شد.", style = MaterialTheme.typography.bodySmall)
+                Text(callLogPermissionStatus, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onEnableCallerId, modifier = Modifier.fillMaxWidth()) { Text("فعال‌سازی اختیاری نمایش شماره") }
+            }
         }
         Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("شروع Gateway") }
         OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("توقف Gateway") }
