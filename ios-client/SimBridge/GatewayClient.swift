@@ -302,7 +302,7 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
         // Replacing an old socket must never go through the user-facing Disconnect path.
         cleanupForReconnect()
         if !isAutomatic { diagnostics.removeAll() }
-        record("BUILD MARKER: SIMBridge BLE SMS transport 0.1.15")
+        record("BUILD MARKER: SIMBridge 0.1.21 audio investigation baseline")
 
         let cleanedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedHost.isEmpty,
