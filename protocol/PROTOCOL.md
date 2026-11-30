@@ -126,3 +126,12 @@ On receipt of a valid peer public key, Android performs ECDH P-256 and derives a
 - Receiver rejects sequence values less than or equal to the last accepted value for the current BLE connection.
 
 This channel is experimental. It is not yet used for SMS, contacts, call signaling, or audio. It requires a negotiated ATT MTU large enough for the complete frame; fragmentation is a later task. Production transport requires independent directional keys and a fresh authenticated reconnect handshake.
+
+
+## BLE application transport v1 (0.1.15)
+
+The existing DATA characteristic carries encrypted JSON application messages in both directions. The encrypted frame is `sequence(8, big-endian) || AES-GCM-combined(nonce(12) || ciphertext || tag)`. The sequence prefix is AES-GCM AAD. Payloads are UTF-8 JSON objects such as `SIM_LIST`, `SYNC_MESSAGES`, `SMS_RECEIVED`, `SMS_MESSAGE`, `SMS_SEND_REQUEST`, `SMS_SEND_RESULT`, `ERROR`, `PING`, and `PONG`.
+
+Because ATT payload size varies, the encrypted frame is fragmented. Each ATT fragment starts with `messageId(2) || fragmentIndex(2) || fragmentCount(2) || totalFrameLength(2) || fragmentBytes`, all integer fields big-endian. Fragments are written with response and reassembled in order before AES-GCM validation. Notifications use the same fragment header and are sent sequentially. Maximum encrypted frame length is 60,000 bytes.
+
+BLE is the primary transport for SMS when the secure GATT channel is active. WebSocket remains an optional Wi-Fi fallback and is not required for the BLE SMS path.

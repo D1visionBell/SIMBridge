@@ -20,6 +20,15 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
     private var statusCharacteristic: CBCharacteristic?
     private var serverProofCharacteristic: CBCharacteristic?
     private var dataCharacteristic: CBCharacteristic?
+    @Published private(set) var isDataChannelReady = false
+    var onMessage: (([String: Any]) -> Void)?
+    private var outboundFragments: [Data] = []
+    private var isWritingFragment = false
+    private var nextMessageID: UInt16 = 1
+    private var rxMessageID: UInt16?
+    private var rxFragmentCount = 0
+    private var rxTotalLength = 0
+    private var rxFragments: [Data] = []
     private var clientDataSequence: UInt64 = 0
     private var lastServerDataSequence: UInt64 = 0
     private var expectedServerKey: Data?
@@ -90,6 +99,9 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
         statusCharacteristic = nil
         serverProofCharacteristic = nil
         dataCharacteristic = nil
+        isDataChannelReady = false
+        outboundFragments.removeAll(); isWritingFragment = false
+        resetRxFragments()
         clientDataSequence = 0
         lastServerDataSequence = 0
         privateKey = nil
@@ -134,7 +146,16 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        isDataChannelReady = false
+        outboundFragments.removeAll(); isWritingFragment = false; resetRxFragments()
+        clientDataSequence = 0; lastServerDataSequence = 0
         if !isPaired { status = "اتصال BLE قطع شد" }
+        else {
+            status = "BLE قطع شد؛ تلاش برای اتصال مجدد…"
+            if central.state == .poweredOn {
+                central.scanForPeripherals(withServices: [Self.service], options: nil)
+            }
+        }
         self.peripheral = nil
     }
 
@@ -244,51 +265,110 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
             if let error { status = "فعال‌سازی کانال BLE ناموفق: \(error.localizedDescription)" }
             return
         }
-        sendSecurePing()
+        isDataChannelReady = true
+        sendSecureJSON(["type": "PING"])
+        status = "کانال امن BLE آماده انتقال پیامک است"
     }
 
-    private func sendSecurePing() {
-        guard let peripheral, let characteristic = dataCharacteristic, let sessionKey else { return }
+    func sendSMS(to: String, body: String, subscriptionId: Int) -> Bool {
+        guard isDataChannelReady else { return false }
+        return sendSecureJSON(["type": "SMS_SEND_REQUEST", "requestId": UUID().uuidString,
+                               "subscriptionId": subscriptionId, "to": to, "body": body])
+    }
+
+    @discardableResult
+    private func sendSecureJSON(_ object: [String: Any]) -> Bool {
+        guard let peripheral, let characteristic = dataCharacteristic, let sessionKey, isDataChannelReady,
+              JSONSerialization.isValidJSONObject(object),
+              let plain = try? JSONSerialization.data(withJSONObject: object) else { return false }
         let next = clientDataSequence + 1
         let aad = withUnsafeBytes(of: next.bigEndian) { Data($0) }
         do {
-            let box = try AES.GCM.seal(Data("PING".utf8), using: sessionKey, authenticating: aad)
-            guard let combined = box.combined else { return }
+            let box = try AES.GCM.seal(plain, using: sessionKey, authenticating: aad)
+            guard let combined = box.combined else { return false }
             var frame = aad
             frame.append(combined)
-            guard frame.count <= peripheral.maximumWriteValueLength(for: .withResponse) else {
-                status = "MTU BLE برای فریم امن کافی نیست؛ اتصال با MTU بزرگ‌تر لازم است"
-                return
+            guard frame.count <= 60000 else { status = "پیام برای BLE بیش از حد بزرگ است"; return false }
+            let capacity = max(1, peripheral.maximumWriteValueLength(for: .withResponse) - 8)
+            let count = (frame.count + capacity - 1) / capacity
+            guard count <= 65535 else { status = "پیام برای MTU فعلی BLE بیش از حد بزرگ است"; return false }
+            let messageID = nextMessageID
+            nextMessageID &+= 1
+            var offset = 0
+            var fragments: [Data] = []
+            for index in 0..<count {
+                let end = min(frame.count, offset + capacity)
+                var packet = Data()
+                packet.append(UInt8((messageID >> 8) & 0xff)); packet.append(UInt8(messageID & 0xff))
+                packet.append(UInt8((index >> 8) & 0xff)); packet.append(UInt8(index & 0xff))
+                packet.append(UInt8((count >> 8) & 0xff)); packet.append(UInt8(count & 0xff))
+                packet.append(UInt8((frame.count >> 8) & 0xff)); packet.append(UInt8(frame.count & 0xff))
+                packet.append(frame.subdata(in: offset..<end))
+                fragments.append(packet)
+                offset = end
             }
             clientDataSequence = next
-            peripheral.writeValue(frame, for: characteristic, type: .withResponse)
-            status = "ارسال Ping رمزنگاری‌شده AES-GCM از BLE…"
+            outboundFragments.append(contentsOf: fragments)
+            writeNextFragment()
+            return true
         } catch {
             status = "ساخت فریم امن BLE ناموفق: \(error.localizedDescription)"
+            return false
         }
     }
 
-    private func handleSecureDataFrame(_ frame: Data) {
-        guard frame.count >= 8 + 12 + 16, let sessionKey else { return }
-        let sequence = frame.prefix(8).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
-        guard sequence > lastServerDataSequence else {
-            status = "فریم BLE تکراری/قدیمی رد شد"
-            return
+    private func writeNextFragment() {
+        guard !isWritingFragment, !outboundFragments.isEmpty,
+              let peripheral, let characteristic = dataCharacteristic else { return }
+        isWritingFragment = true
+        peripheral.writeValue(outboundFragments[0], for: characteristic, type: .withResponse)
+    }
+
+    private func resetRxFragments() {
+        rxMessageID = nil; rxFragmentCount = 0; rxTotalLength = 0; rxFragments.removeAll()
+    }
+
+    private func handleSecureDataFrame(_ fragment: Data) {
+        guard fragment.count >= 9 else { return }
+        let messageID = (UInt16(fragment[0]) << 8) | UInt16(fragment[1])
+        let index = (Int(fragment[2]) << 8) | Int(fragment[3])
+        let count = (Int(fragment[4]) << 8) | Int(fragment[5])
+        let total = (Int(fragment[6]) << 8) | Int(fragment[7])
+        guard count > 0, index < count, total > 0, total <= 60000 else { return }
+        if index == 0 {
+            rxMessageID = messageID; rxFragmentCount = count; rxTotalLength = total; rxFragments.removeAll()
         }
-        let combined = Data(frame.dropFirst(8))
-        let aad = Data(frame.prefix(8))
+        guard rxMessageID == messageID, rxFragmentCount == count, rxTotalLength == total,
+              index == rxFragments.count else { resetRxFragments(); return }
+        rxFragments.append(Data(fragment.dropFirst(8)))
+        guard rxFragments.count == rxFragmentCount else { return }
+        let frame = rxFragments.reduce(into: Data()) { $0.append($1) }
+        resetRxFragments()
+        guard frame.count == total, frame.count >= 8 + 12 + 16, let sessionKey else { return }
+        let sequence = frame.prefix(8).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        guard sequence > lastServerDataSequence else { status = "فریم BLE تکراری/قدیمی رد شد"; return }
+        let combined = Data(frame.dropFirst(8)); let aad = Data(frame.prefix(8))
         do {
             let box = try AES.GCM.SealedBox(combined: combined)
             let plain = try AES.GCM.open(box, using: sessionKey, authenticating: aad)
-            guard String(data: plain, encoding: .utf8) == "PONG" else { return }
+            guard let object = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
+                  let type = object["type"] as? String else { return }
             lastServerDataSequence = sequence
-            status = "کانال امن BLE فعال شد؛ Ping/Pong رمزنگاری‌شده تأیید شد"
+            if type == "PONG" { status = "کانال امن BLE فعال است؛ انتقال پیامک آماده" }
+            else { onMessage?(object) }
         } catch {
             status = "اعتبارسنجی AES-GCM در کانال BLE ناموفق بود"
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        if characteristic.uuid == Self.dataUUID {
+            if let error { isWritingFragment = false; outboundFragments.removeAll(); status = "ارسال قطعه BLE ناموفق: \(error.localizedDescription)"; return }
+            if !outboundFragments.isEmpty { outboundFragments.removeFirst() }
+            isWritingFragment = false
+            writeNextFragment()
+            return
+        }
         guard error == nil else { status = "ارسال کلید/اثبات ناموفق بود"; return }
         if characteristic.uuid == Self.peerKey {
             guard let sessionKey, let nonce, let privateKey, let authCharacteristic else { return }

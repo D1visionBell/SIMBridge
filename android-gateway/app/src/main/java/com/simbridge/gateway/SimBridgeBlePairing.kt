@@ -30,6 +30,8 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.ArrayDeque
+import org.json.JSONObject
 
 /** Foreground-only SIMBridge peripheral pairing bootstrap. It deliberately uses SIMBridge UUIDs. */
 class SimBridgeBlePairing(
@@ -48,6 +50,14 @@ class SimBridgeBlePairing(
     private val serverSequence = java.util.concurrent.atomic.AtomicLong(0)
     private var connectedDevice: android.bluetooth.BluetoothDevice? = null
     private var negotiatedMtu = 23
+    private var notificationsEnabled = false
+    private val notifyQueue = ArrayDeque<ByteArray>()
+    private var notificationInFlight = false
+    private var rxMessageId = -1
+    private var rxFragmentCount = 0
+    private var rxTotalLength = 0
+    private val rxFragments = ArrayList<ByteArray>()
+    private val eventListener: (JSONObject) -> Unit = { event -> sendSecureJson(event) }
     private val expiryHandler = Handler(Looper.getMainLooper())
     private val expiryRunnable = Runnable {
         onStatus("مهلت Pairing تمام شد؛ برای امنیت، QR جدید بسازید")
@@ -145,16 +155,33 @@ class SimBridgeBlePairing(
                         if (newState == BluetoothGatt.STATE_CONNECTED) {
                             connectedDevice = device
                             lastClientSequence.set(0); serverSequence.set(0); negotiatedMtu = 23
+                            notificationsEnabled = false; notifyQueue.clear(); notificationInFlight = false
+                            resetRxFragments()
                             onStatus("آیفون به BLE متصل شد")
                         } else {
                             connectedDevice = null
-                            lastClientSequence.set(0); serverSequence.set(0)
+                            notificationsEnabled = false; notifyQueue.clear(); notificationInFlight = false
+                            GatewayEventBus.unsubscribe(eventListener)
+                            lastClientSequence.set(0); serverSequence.set(0); resetRxFragments()
                             onStatus("اتصال BLE قطع شد")
                         }
                     }
 
                     override fun onMtuChanged(device: android.bluetooth.BluetoothDevice, mtu: Int) {
                         negotiatedMtu = mtu
+                        onStatus("BLE MTU مذاکره شد: $mtu")
+                    }
+
+                    override fun onNotificationSent(device: android.bluetooth.BluetoothDevice, status: Int) {
+                        expiryHandler.post {
+                            notificationInFlight = false
+                            if (status != BluetoothGatt.GATT_SUCCESS) {
+                                onStatus("ارسال قطعه پیام از BLE ناموفق بود: $status")
+                                notifyQueue.clear()
+                                return@post
+                            }
+                            notifyNext()
+                        }
                     }
 
                     override fun onDescriptorWriteRequest(
@@ -165,7 +192,30 @@ class SimBridgeBlePairing(
                         val ok = descriptor.uuid == CCCD_UUID && value.contentEquals(
                             android.bluetooth.BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                         )
-                        if (ok) onStatus("کانال BLE آماده تبادل داده امن است")
+                        if (descriptor.uuid == CCCD_UUID && value.contentEquals(
+                            android.bluetooth.BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
+                        )) {
+                            notificationsEnabled = false
+                            GatewayEventBus.unsubscribe(eventListener)
+                            notifyQueue.clear()
+                        }
+                        if (ok) {
+                            descriptor.value = value
+                            GatewayEventBus.unsubscribe(eventListener)
+                            notificationsEnabled = true
+                            onStatus("کانال امن BLE فعال شد؛ همگام‌سازی پیامک‌ها…")
+                            GatewayEventBus.subscribe(eventListener)
+                            sendSecureJson(JSONObject().put("type", "SIM_LIST").put("sims", SimRepository(context).listAsJson()))
+                            val history = org.json.JSONArray()
+                            MessageStore(context).recent(15).forEach { item ->
+                                history.put(JSONObject().apply {
+                                    put("id", item.id); put("direction", item.direction); put("address", item.address)
+                                    put("body", item.body); put("subscriptionId", item.subscriptionId)
+                                    put("timestamp", item.timestamp); put("status", item.status)
+                                })
+                            }
+                            sendSecureJson(JSONObject().put("type", "SYNC_MESSAGES").put("messages", history))
+                        }
                         if (responseNeeded) gattServer?.sendResponse(device, requestId,
                             if (ok) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE, 0, null)
                     }
@@ -223,6 +273,7 @@ class SimBridgeBlePairing(
                                 serverProofCharacteristic.value = hmacSha256(key!!, serverProofInput)
                                 val stored = runCatching { PairingSecretStore.save(context, key!!) }.isSuccess
                                 if (stored) {
+                                    expiryHandler.removeCallbacks(expiryRunnable)
                                     statusCharacteristic.value = "PAIRED".toByteArray(StandardCharsets.UTF_8)
                                     onStatus("Pairing مستقل موفق شد؛ کلید امن برای اتصال خودکار ذخیره شد")
                                     result = BluetoothGatt.GATT_SUCCESS
@@ -239,7 +290,7 @@ class SimBridgeBlePairing(
                             expected.fill(0)
                         }
                         if (characteristic.uuid == DATA_UUID && !preparedWrite && offset == 0) {
-                            result = handleSecureData(device, value)
+                            result = acceptDataFragment(device, value)
                         }
                         if (responseNeeded) gattServer?.sendResponse(device, requestId, result, 0, null)
                     }
@@ -259,10 +310,47 @@ class SimBridgeBlePairing(
     }
 
 
-    private fun handleSecureData(device: android.bluetooth.BluetoothDevice, frame: ByteArray): Int {
-        val key = sessionKey ?: return BluetoothGatt.GATT_FAILURE
-        if (frame.size < 8 + 12 + 16 || negotiatedMtu < frame.size + 3) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
+    private fun acceptDataFragment(device: android.bluetooth.BluetoothDevice, fragment: ByteArray): Int {
+        if (fragment.size < 9) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
         return try {
+            val buffer = ByteBuffer.wrap(fragment)
+            val messageId = buffer.short.toInt() and 0xffff
+            val index = buffer.short.toInt() and 0xffff
+            val count = buffer.short.toInt() and 0xffff
+            val total = buffer.short.toInt() and 0xffff
+            if (count == 0 || index >= count || total == 0 || total > 60000) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
+            val chunk = ByteArray(buffer.remaining()).also { buffer.get(it) }
+            if (index == 0) {
+                rxMessageId = messageId; rxFragmentCount = count; rxTotalLength = total
+                rxFragments.clear()
+            }
+            if (messageId != rxMessageId || count != rxFragmentCount || total != rxTotalLength || index != rxFragments.size) {
+                resetRxFragments()
+                return BluetoothGatt.GATT_FAILURE
+            }
+            rxFragments.add(chunk)
+            if (rxFragments.size == rxFragmentCount) {
+                val frame = rxFragments.fold(ByteArray(0)) { acc, part -> acc + part }
+                resetRxFragments()
+                if (frame.size != total) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
+                handleSecureData(device, frame)
+            } else BluetoothGatt.GATT_SUCCESS
+        } catch (e: Exception) {
+            Log.w(TAG, "BLE fragment rejected", e)
+            resetRxFragments()
+            BluetoothGatt.GATT_FAILURE
+        }
+    }
+
+    private fun resetRxFragments() {
+        rxMessageId = -1; rxFragmentCount = 0; rxTotalLength = 0; rxFragments.clear()
+    }
+
+    private fun handleSecureData(device: android.bluetooth.BluetoothDevice, frame: ByteArray): Int {
+        val key = sessionKey ?: PairingSecretStore.load(context) ?: return BluetoothGatt.GATT_FAILURE
+        var requestId = ""
+        return try {
+            if (frame.size < 8 + 12 + 16) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
             val buffer = ByteBuffer.wrap(frame)
             val sequence = buffer.long
             if (sequence <= lastClientSequence.get()) return BluetoothGatt.GATT_FAILURE
@@ -273,37 +361,85 @@ class SimBridgeBlePairing(
             cipher.updateAAD(ByteBuffer.allocate(8).putLong(sequence).array())
             val plain = cipher.doFinal(encrypted)
             lastClientSequence.set(sequence)
-            val request = String(plain, StandardCharsets.UTF_8)
+            val request = JSONObject(String(plain, StandardCharsets.UTF_8))
             plain.fill(0)
-            if (request != "PING") return BluetoothGatt.GATT_FAILURE
-            val responseSequence = serverSequence.incrementAndGet()
-            val responseNonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
-            val encrypt = Cipher.getInstance("AES/GCM/NoPadding")
-            encrypt.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, responseNonce))
-            encrypt.updateAAD(ByteBuffer.allocate(8).putLong(responseSequence).array())
-            val encryptedResponse = encrypt.doFinal("PONG".toByteArray(StandardCharsets.UTF_8))
-            val response = ByteBuffer.allocate(8 + 12 + encryptedResponse.size)
-                .putLong(responseSequence).put(responseNonce).put(encryptedResponse).array()
-            if (response.size + 3 > negotiatedMtu) return BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH
-            val characteristic = dataCharacteristic ?: return BluetoothGatt.GATT_FAILURE
-            characteristic.value = response
-            val server = gattServer ?: return BluetoothGatt.GATT_FAILURE
-            val notified = if (android.os.Build.VERSION.SDK_INT >= 33) {
-                server.notifyCharacteristicChanged(device, characteristic, false, response) == BluetoothGatt.GATT_SUCCESS
-            } else {
-                @Suppress("DEPRECATION")
-                characteristic.value = response
-                @Suppress("DEPRECATION")
-                server.notifyCharacteristicChanged(device, characteristic, false)
+            when (request.optString("type")) {
+                "PING" -> sendSecureJson(JSONObject().put("type", "PONG"))
+                "SMS_SEND_REQUEST" -> {
+                    requestId = request.optString("requestId").ifBlank { UUID.randomUUID().toString() }
+                    SmsSender(context).send(requestId, request.getInt("subscriptionId"), request.getString("to"), request.getString("body"))
+                    onStatus("درخواست ارسال پیامک از BLE دریافت شد")
+                }
+                else -> return BluetoothGatt.GATT_FAILURE
             }
-            if (notified) {
-                onStatus("کانال امن BLE: پیام رمزنگاری‌شده دریافت و پاسخ ارسال شد")
-                BluetoothGatt.GATT_SUCCESS
-            } else BluetoothGatt.GATT_FAILURE
+            BluetoothGatt.GATT_SUCCESS
         } catch (e: Exception) {
-            Log.w(TAG, "Secure BLE frame rejected", e)
+            Log.w(TAG, "Secure BLE application frame rejected", e)
+            if (requestId.isNotBlank()) {
+                runCatching { MessageStore(context).updateStatus(requestId, "FAILED") }
+                sendSecureJson(JSONObject().put("type", "SMS_SEND_RESULT").put("requestId", requestId).put("status", "FAILED"))
+            } else {
+                sendSecureJson(JSONObject().put("type", "ERROR").put("message", e.localizedMessage ?: "BLE request failed"))
+            }
             BluetoothGatt.GATT_FAILURE
+        } finally {
+            if (sessionKey == null) key.fill(0)
         }
+    }
+
+    private fun sendSecureJson(json: JSONObject) {
+        expiryHandler.post { enqueueSecureJson(json) }
+    }
+
+    private fun enqueueSecureJson(json: JSONObject) {
+        val key = sessionKey ?: PairingSecretStore.load(context) ?: return
+        if (!notificationsEnabled || connectedDevice == null) { if (sessionKey == null) key.fill(0); return }
+        try {
+            val sequence = serverSequence.incrementAndGet()
+            val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
+            val aad = ByteBuffer.allocate(8).putLong(sequence).array()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+            cipher.updateAAD(aad)
+            val encrypted = cipher.doFinal(json.toString().toByteArray(StandardCharsets.UTF_8))
+            val frame = ByteBuffer.allocate(8 + 12 + encrypted.size).put(aad).put(nonce).put(encrypted).array()
+            if (frame.size > 60000) return
+            val mtuPayload = (negotiatedMtu - 3).coerceAtLeast(20)
+            val chunkSize = (mtuPayload - 8).coerceAtLeast(1)
+            val count = (frame.size + chunkSize - 1) / chunkSize
+            if (count > 65535) { onStatus("پیام برای انتقال BLE بیش از حد بزرگ است"); return }
+            val messageId = (sequence and 0xffff).toInt()
+            var offset = 0
+            for (index in 0 until count) {
+                val end = minOf(frame.size, offset + chunkSize)
+                val packet = ByteBuffer.allocate(8 + end - offset)
+                    .putShort(messageId.toShort()).putShort(index.toShort()).putShort(count.toShort())
+                    .putShort(frame.size.toShort()).put(frame, offset, end - offset).array()
+                notifyQueue.add(packet)
+                offset = end
+            }
+            expiryHandler.post { notifyNext() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to encrypt BLE message", e)
+        } finally {
+            if (sessionKey == null) key.fill(0)
+        }
+    }
+
+    private fun notifyNext() {
+        if (notificationInFlight || notifyQueue.isEmpty() || !notificationsEnabled) return
+        val device = connectedDevice ?: return
+        val characteristic = dataCharacteristic ?: return
+        val packet = notifyQueue.removeFirst()
+        val server = gattServer ?: return
+        val result = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            server.notifyCharacteristicChanged(device, characteristic, false, packet)
+        } else {
+            @Suppress("DEPRECATION")
+            run { characteristic.value = packet; server.notifyCharacteristicChanged(device, characteristic, false) }
+        }
+        if (result == BluetoothGatt.GATT_SUCCESS) notificationInFlight = true
+        else { notifyQueue.clear(); onStatus("ارسال BLE notification شروع نشد: $result") }
     }
 
     fun stop() {
@@ -314,6 +450,8 @@ class SimBridgeBlePairing(
             gattServer?.close()
         } catch (_: SecurityException) { }
         advertising = false
+        GatewayEventBus.unsubscribe(eventListener)
+        notificationsEnabled = false; notifyQueue.clear(); notificationInFlight = false; resetRxFragments()
         gattServer = null
         keyPair = null
         nonce = null

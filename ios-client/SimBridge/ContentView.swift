@@ -28,15 +28,15 @@ struct ContentView: View {
                     if blePairing.isPaired {
                         Button("قطع Pairing", role: .destructive) { blePairing.stop() }
                     }
-                    Text("این QR فقط برای SIMBridge است و با QR اختصاصی iTell سازگار نیست. برای Pairing، Bluetooth هر دو گوشی باید روشن باشد.")
+                    Text("این QR فقط برای SIMBridge است. پس از Pairing، پیامک‌ها مستقیماً و رمزنگاری‌شده از BLE منتقل می‌شوند و برای این مسیر Hotspot لازم نیست.")
                         .font(.footnote).foregroundStyle(.secondary)
                     if !DataScannerViewController.isSupported || !DataScannerViewController.isAvailable {
                         Text("اسکنر زنده QR در این دستگاه/وضعیت در دسترس نیست.")
                             .font(.footnote).foregroundStyle(.orange)
                     }
                 }
-                Section("Android Gateway") {
-                    TextField("Android hotspot IP (e.g. 10.65.247.178)", text: $host)
+                Section("Android Gateway (Wi-Fi optional)") {
+                    TextField("Android IP (optional Wi-Fi fallback)", text: $host)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.numbersAndPunctuation)
                     SecureField("Pairing token (اختیاری؛ با Pairing BLE لازم نیست)", text: $token)
@@ -57,7 +57,7 @@ struct ContentView: View {
                         }
                     }
                     Label(gateway.status, systemImage: gateway.isConnected ? "checkmark.circle.fill" : "wifi.slash")
-                    Text(gateway.hasBLEPairingCredential ? "Pairing امن ذخیره شده است؛ برای اتصال پیامک دیگر نیازی به واردکردن Token نیست. آدرس IP اندروید همچنان لازم است." : "آدرس IP اندروید را وارد کنید. پس از Pairing موفق QR، Token دیگر لازم نخواهد بود. پورت 8765 خودکار استفاده می‌شود.")
+                    Text(blePairing.isDataChannelReady ? "کانال BLE فعال است؛ ارسال و دریافت پیامک بدون Hotspot انجام می‌شود. اتصال Wi-Fi فقط مسیر جایگزین است." : "برای انتقال پیامک بدون Hotspot، ابتدا QR را Pair کنید. اتصال Wi-Fi اختیاری و صرفاً مسیر جایگزین است.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Text("اتصال مجدد خودکار: \(gateway.reconnectEnabled ? "فعال" : "غیرفعال")").font(.footnote).foregroundStyle(.secondary)
                     Text("Call state: \(gateway.callState)").font(.footnote).foregroundStyle(.secondary)
@@ -105,11 +105,13 @@ struct ContentView: View {
                         .keyboardType(.phonePad)
                     TextField("Message", text: $bodyText, axis: .vertical)
                         .lineLimit(2...5)
-                    Button("Send SMS through selected SIM") {
-                        gateway.sendSMS(to: recipient, body: bodyText, subscriptionId: selectedSIM)
+                    Button(blePairing.isDataChannelReady ? "ارسال پیامک از طریق BLE" : "ارسال پیامک از طریق Wi-Fi") {
+                        if !blePairing.sendSMS(to: recipient, body: bodyText, subscriptionId: selectedSIM) {
+                            gateway.sendSMS(to: recipient, body: bodyText, subscriptionId: selectedSIM)
+                        }
                         bodyText = ""
                     }
-                    .disabled(!gateway.isConnected || selectedSIM < 0 || recipient.isEmpty || bodyText.isEmpty)
+                    .disabled((!blePairing.isDataChannelReady && !gateway.isConnected) || selectedSIM < 0 || recipient.isEmpty || bodyText.isEmpty)
                 }
 
                 Section("Messages received / synced") {
@@ -152,15 +154,13 @@ struct ContentView: View {
             .onAppear {
                 if host.isEmpty { host = gateway.savedHost }
                 if token.isEmpty { token = gateway.savedToken }
+                blePairing.onMessage = { object in gateway.receiveBLEMessage(object) }
                 gateway.sceneDidChange(isActive: true, isBackground: false)
             }
             .onChange(of: blePairing.pairedSecret) { _, secret in
                 guard let secret else { return }
                 gateway.saveBLEPairingSecret(secret)
-                // If this iPhone already knows the Android Gateway IP, continue straight to SMS connection.
-                if !gateway.isConnected && !gateway.isConnecting && !gateway.savedHost.isEmpty {
-                    gateway.connect(host: gateway.savedHost, token: "")
-                }
+                // BLE is the primary SMS transport; WebSocket remains optional fallback.
             }
             .onChange(of: scenePhase) { _, phase in
                 gateway.sceneDidChange(isActive: phase == .active, isBackground: phase != .active)

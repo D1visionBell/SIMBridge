@@ -23,7 +23,7 @@
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>برای اتصال امن BLE به گوشی اندرویدی جفت‌شده از Bluetooth استفاده می‌شود.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>SIMBridge connects to your paired Android phone over your personal Wi-Fi hotspot to send and receive SMS using its SIM cards.</string>
+    <string>Wi-Fi is an optional fallback. SIMBridge can transfer SMS over an encrypted Bluetooth LE connection to the paired Android phone.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>

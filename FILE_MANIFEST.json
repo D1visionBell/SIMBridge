@@ -1,7 +1,7 @@
 {
   "project": "SIMBridge",
-  "version": "0.1.11-independent-ble-pairing-bootstrap",
-  "status": "Independent SIMBridge QR offer and BLE GATT/ECDH bootstrap added; iOS BLE client and authenticated pairing are pending",
+  "version": "0.1.15-ble-sms-transport",
+  "status": "Encrypted bidirectional SMS transport over BLE added; build and physical-device verification pending.",
   "required_android_targets": [
     {
       "model": "SM-A536E/DS",
@@ -32,17 +32,22 @@
     "No remote answer/reject/dial implementation in SIMBridge",
     "No Opus audio transport implementation in SIMBridge",
     "No VPN/PAC proxy relay implementation in SIMBridge",
-    "SMS remains on development WebSocket over local Wi-Fi and is preserved",
     "WebSocket is development-only and not production TLS",
     "Background iOS delivery needs a push design and internet access",
-    "SIMBridge BLE pairing is bootstrap-only: no iOS CoreBluetooth client, mutual authentication, key confirmation, encrypted application records, or trusted-device persistence"
+    "BLE SMS transport is implemented in source but Android/iOS build and physical-device validation are pending",
+    "BLE foreground/background continuity is not yet production-verified; Android BLE GATT lifetime is currently tied to the Activity-owned manager",
+    "WebSocket remains an optional development Wi-Fi fallback and is not production TLS",
+    "Only the latest 15 stored messages are included in initial BLE synchronization; offline queue/retry is not implemented",
+    "No cellular call audio bridge, remote answer/reject/dial, Opus audio transport, or VPN/PAC proxy relay"
   ],
   "test_documents": [
     "docs/DEVICE_COMPATIBILITY_MATRIX_FA.md",
     "docs/DEVICE_TEST_PLAN_FA.md",
     "docs/ITELL_APK_ANALYSIS_AND_PROBE_FA.md",
     "docs/ROADMAP_AND_DUAL_TRACK_PLAN_FA.md",
-    "docs/RELEASE_NOTES_0_1_11_FA.md"
+    "docs/RELEASE_NOTES_0_1_11_FA.md",
+    "docs/RELEASE_NOTES_0_1_14_FA.md",
+    "docs/RELEASE_NOTES_0_1_15_FA.md"
   ],
   "device_test_update": "A54 two physical SIMs confirmed at modem level; app-level SubscriptionManager diagnostics added",
   "build_fix": "AGP 9.1.1 / Gradle 9.3.1 / compileSdk 37",
@@ -61,6 +66,13 @@
     "Separate reconnect cleanup from user-requested disconnect",
     "Show Connect only while disconnected, Cancel only while connecting, and Disconnect only after AUTH_OK",
     "Track isConnecting independently and log connection state transitions",
-    "Separate cancel-button and disconnect-button diagnostics reasons"
+    "Separate cancel-button and disconnect-button diagnostics reasons",
+    "Encrypted bidirectional BLE SMS data transport with ATT fragmentation/reassembly and optional WebSocket fallback"
+  ],
+  "android_changes": [
+    "Encrypted BLE application transport",
+    "BLE SMS receive, send request, and send-result forwarding",
+    "BLE SIM list and last-15-message synchronization",
+    "ATT MTU-aware fragment queue and reassembly"
   ]
 }

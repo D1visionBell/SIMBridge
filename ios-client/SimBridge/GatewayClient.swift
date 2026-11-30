@@ -163,7 +163,7 @@ final class GatewayClient: ObservableObject {
         // Replacing an old socket must never go through the user-facing Disconnect path.
         cleanupForReconnect()
         if !isAutomatic { diagnostics.removeAll() }
-        record("BUILD MARKER: SIMBridge auto-reconnect + APNs-ready 0.1.8")
+        record("BUILD MARKER: SIMBridge BLE SMS transport 0.1.15")
 
         let cleanedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedHost.isEmpty,
@@ -258,6 +258,13 @@ final class GatewayClient: ObservableObject {
         authenticationRequested = false
         status = finalStatus
         record("STATUS -> \(finalStatus)")
+    }
+
+    func receiveBLEMessage(_ object: [String: Any]) {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object) else { return }
+        handle(String(decoding: data, as: UTF8.self))
+        record("BLE application frame received type=\(object["type"] as? String ?? "UNKNOWN")")
     }
 
     func sendSMS(to: String, body: String, subscriptionId: Int) {
