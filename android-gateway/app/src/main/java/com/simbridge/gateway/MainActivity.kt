@@ -41,6 +41,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val contactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) bleManager?.sendContacts()
+        else bleStatusState?.value = "مجوز مخاطبین صادر نشد؛ انتقال مخاطبین انجام نشد"
+    }
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -99,7 +106,8 @@ class MainActivity : ComponentActivity() {
                     bleStatus = bleStatus.value,
                     qrPayload = qrPayload.value,
                     onStartPairing = { startBlePairing() },
-                    onStopPairing = { bleManager?.stop(); qrPayload.value = null; bleStatus.value = "Pairing متوقف شد" }
+                    onStopPairing = { bleManager?.stop(); qrPayload.value = null; bleStatus.value = "Pairing متوقف شد" },
+                    onSyncContacts = { requestContactsAccess() }
                 )
             }
         }
@@ -109,6 +117,14 @@ class MainActivity : ComponentActivity() {
         bleManager?.stop()
         bleManager = null
         super.onDestroy()
+    }
+
+    private fun requestContactsAccess() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+            bleManager?.sendContacts()
+        } else {
+            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
     }
 
     private fun startBlePairing() {
@@ -201,6 +217,7 @@ private fun GatewayHome(
     qrPayload: String?,
     onStartPairing: () -> Unit,
     onStopPairing: () -> Unit,
+    onSyncContacts: () -> Unit,
 ) {
     var disclosed by remember { mutableStateOf(false) }
     var providerUrl by remember { mutableStateOf(pushProviderUrl) }
@@ -210,12 +227,12 @@ private fun GatewayHome(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("SIMBridge Gateway", style = MaterialTheme.typography.headlineMedium)
-        Text("Android 14+ • SMS: WebSocket/Wi-Fi • Pairing مستقل SIMBridge با BLE و تأیید رمزنگاری‌شده")
+        Text("Android 14+ • SMS و مخاطبین: BLE رمزنگاری‌شده • Wi-Fi اختیاری")
 
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("اطلاع‌رسانی و رضایت", style = MaterialTheme.typography.titleMedium)
-                Text("برای انتقال پیامک‌های جدید، متن پیام و شماره فرستنده از این گوشی به آیفون جفت‌شده ارسال می‌شود. پیامک‌ها در دستگاه اندرویدی نیز در برنامه پیامک پیش‌فرض قابل مشاهده خواهند بود. در این نسخه Pairing با تأیید رمزنگاری‌شده انجام می‌شود؛ کانال انتقال داده رمزنگاری‌شده هنوز پیاده‌سازی نشده است.")
+                Text("برای انتقال پیامک‌ها و مخاطبین، اطلاعات انتخاب‌شده از این گوشی به آیفون جفت‌شده ارسال می‌شود. پیامک‌ها از مسیر BLE رمزنگاری‌شده منتقل می‌شوند. مخاطبین فقط پس از اعطای مجوز جداگانه READ_CONTACTS و اقدام صریح کاربر منتقل خواهند شد.")
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Checkbox(checked = disclosed, onCheckedChange = { disclosed = it })
                     Text("متوجه شدم و با انتقال پیامک‌های جدید به دستگاه جفت‌شده موافقم")
@@ -292,6 +309,8 @@ private fun GatewayHome(
                 HorizontalDivider()
                 Text("Pairing مستقل SIMBridge", style = MaterialTheme.typography.titleSmall)
                 Text("این بخش فقط هنگام درخواست کاربر BLE را فعال می‌کند و از UUIDهای اختصاصی SIMBridge استفاده می‌کند. برای جفت‌سازی، این QR را با کلاینت SIMBridge آیفون اسکن کنید؛ iTell قادر به استفاده از این QR اختصاصی نیست.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("همگام‌سازی مخاطبین فقط پس از تأیید مجوز READ_CONTACTS انجام می‌شود. نام و شماره تلفن مخاطبین از طریق کانال رمزنگاری‌شده BLE به آیفون جفت‌شده منتقل خواهد شد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onSyncContacts, modifier = Modifier.fillMaxWidth()) { Text("اجازه دسترسی و همگام‌سازی مخاطبین") }
                 Text(bleStatus, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onStartPairing) { Text("شروع Pairing و نمایش QR") }
@@ -322,10 +341,10 @@ private fun GatewayHome(
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("اتصال آیفون", style = MaterialTheme.typography.titleMedium)
-                Text("اتصال Wi-Fi به‌تنهایی کافی نیست. برنامه SIMBridge آیفون را جداگانه نصب و باز کنید؛ یکی از IPهای محلی Wi-Fi/Hotspot بالا را همراه پورت 8765 و Pairing Token وارد کنید و در آیفون روی Connect بزنید.")
+                Text("برای انتقال پیامک و مخاطبین از BLE، نیازی به IP، Hotspot یا WebSocket نیست. اتصال Wi-Fi و پورت 8765 فقط برای مسیر جایگزین/تشخیصی نسخه توسعه باقی مانده است.")
                 Text("Pairing Token — فقط برای تست محلی", style = MaterialTheme.typography.titleSmall)
                 Text(pairingToken, style = MaterialTheme.typography.bodyLarge)
-                Text("تا وقتی کلاینت آیفون متصل نشده باشد، رویداد تماس یا پیام به آیفون نمی‌رسد.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text("برای SMS و مخاطبین، اتصال امن BLE کافی است؛ قابلیت‌های تماس در مراحل بعدی توسعه داده می‌شوند.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         }
         Text(

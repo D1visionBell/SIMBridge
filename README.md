@@ -62,3 +62,8 @@ Workflow از تنظیمات موجود پروژه استفاده می‌کند:
 
 ## 0.1.13 – BLE-backed WebSocket authentication
 After a successful SIMBridge BLE pairing, the iOS client stores the pairing secret in Keychain and Android stores it encrypted with Android Keystore. WebSocket authentication can then use a fresh HMAC-SHA256 challenge-response, so the user no longer needs to type the legacy token. The Android IP address and Connect action are still required. The legacy token remains as a fallback. Note: this release authenticates the WebSocket session; it does not yet encrypt SMS payloads end-to-end.
+
+
+## نسخه 0.1.16
+
+همگام‌سازی مخاطبین اندروید به آیفون از طریق BLE رمزنگاری‌شده اضافه شده است. برای جزئیات و روش آزمایش به `docs/RELEASE_NOTES_0_1_16_FA.md` مراجعه کنید.

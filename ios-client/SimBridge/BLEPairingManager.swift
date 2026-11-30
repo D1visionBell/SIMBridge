@@ -270,6 +270,12 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
         status = "کانال امن BLE آماده انتقال پیامک است"
     }
 
+    func requestContacts() -> Bool {
+        guard isDataChannelReady else { return false }
+        status = "درخواست همگام‌سازی مخاطبین از طریق BLE ارسال شد"
+        return sendSecureJSON(["type": "CONTACTS_REQUEST", "requestId": UUID().uuidString])
+    }
+
     func sendSMS(to: String, body: String, subscriptionId: Int) -> Bool {
         guard isDataChannelReady else { return false }
         return sendSecureJSON(["type": "SMS_SEND_REQUEST", "requestId": UUID().uuidString,

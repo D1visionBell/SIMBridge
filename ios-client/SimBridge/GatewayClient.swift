@@ -10,6 +10,11 @@ final class GatewayClient: ObservableObject {
     @Published var status = "Disconnected"
     @Published var messages: [BridgeMessage] = []
     @Published var sims: [SimInfo] = []
+    @Published private(set) var contacts: [BridgeContact] = []
+    @Published private(set) var contactsSyncStatus = "مخاطبین هنوز همگام‌سازی نشده‌اند"
+    private var activeContactsSyncID = ""
+    private var expectedContactBatches = 0
+    private var contactBatches: [Int: [[String: Any]]] = [:]
     @Published var callState = "—"
     @Published var diagnostics: [String] = []
     @Published private(set) var savedHost = ""
@@ -401,6 +406,11 @@ final class GatewayClient: ObservableObject {
         case "SYNC_MESSAGES":
             let rows = root["messages"] as? [[String: Any]] ?? []
             rows.compactMap(decodeMessage).forEach(upsert)
+        case "CONTACTS_SYNC":
+            receiveContactsBatch(root)
+        case "CONTACTS_SYNC_ERROR":
+            contactsSyncStatus = root["message"] as? String ?? "همگام‌سازی مخاطبین ناموفق بود"
+            record("CONTACTS sync error")
         case "SMS_SEND_RESULT":
             let result = root["status"] as? String ?? "UNKNOWN"
             let requestId = root["requestId"] as? String ?? ""
@@ -423,6 +433,40 @@ final class GatewayClient: ObservableObject {
         default:
             record("PROTOCOL unhandled type=\(type)")
         }
+    }
+
+    private func receiveContactsBatch(_ root: [String: Any]) {
+        let syncID = root["syncId"] as? String ?? ""
+        let batchIndex = root["batchIndex"] as? Int ?? -1
+        let batchCount = root["batchCount"] as? Int ?? 0
+        let rows = root["contacts"] as? [[String: Any]] ?? []
+        guard !syncID.isEmpty, batchIndex >= 0, batchCount > 0, batchCount <= 1000, batchIndex < batchCount else {
+            contactsSyncStatus = "بسته مخاطبین نامعتبر بود"
+            return
+        }
+        if activeContactsSyncID != syncID {
+            activeContactsSyncID = syncID
+            expectedContactBatches = batchCount
+            contactBatches.removeAll()
+            contactsSyncStatus = "در حال دریافت مخاطبین از اندروید…"
+        }
+        guard expectedContactBatches == batchCount else { return }
+        contactBatches[batchIndex] = rows
+        contactsSyncStatus = "دریافت بسته \(contactBatches.count) از \(expectedContactBatches)…"
+        guard contactBatches.count == expectedContactBatches else { return }
+        let allRows = (0..<expectedContactBatches).flatMap { contactBatches[$0] ?? [] }
+        var seen = Set<String>()
+        contacts = allRows.compactMap { row in
+            guard let id = row["id"] as? String, let phone = row["phone"] as? String,
+                  !id.isEmpty, !phone.isEmpty, seen.insert(id).inserted else { return nil }
+            return BridgeContact(id: id, name: row["name"] as? String ?? phone,
+                                 phone: phone, label: row["label"] as? String ?? "")
+        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        contactsSyncStatus = "\(contacts.count) شماره مخاطب دریافت شد"
+        record("CONTACTS sync complete count=\(contacts.count)")
+        contactBatches.removeAll()
+        expectedContactBatches = 0
+        activeContactsSyncID = ""
     }
 
     private static func decodeBase64URL(_ value: String) -> Data? {

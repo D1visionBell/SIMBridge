@@ -1,7 +1,7 @@
 {
   "project": "SIMBridge",
-  "version": "0.1.15-ble-sms-transport",
-  "status": "Encrypted bidirectional SMS transport over BLE added; build and physical-device verification pending.",
+  "version": "0.1.16-ble-contacts-sync",
+  "status": "Encrypted BLE SMS transport previously device-confirmed by user; encrypted Android-to-iOS contacts sync added in source; new release build and device validation pending.",
   "required_android_targets": [
     {
       "model": "SM-A536E/DS",
@@ -34,11 +34,11 @@
     "No VPN/PAC proxy relay implementation in SIMBridge",
     "WebSocket is development-only and not production TLS",
     "Background iOS delivery needs a push design and internet access",
-    "BLE SMS transport is implemented in source but Android/iOS build and physical-device validation are pending",
     "BLE foreground/background continuity is not yet production-verified; Android BLE GATT lifetime is currently tied to the Activity-owned manager",
     "WebSocket remains an optional development Wi-Fi fallback and is not production TLS",
     "Only the latest 15 stored messages are included in initial BLE synchronization; offline queue/retry is not implemented",
-    "No cellular call audio bridge, remote answer/reject/dial, Opus audio transport, or VPN/PAC proxy relay"
+    "No cellular call audio bridge, remote answer/reject/dial, Opus audio transport, or VPN/PAC proxy relay",
+    "BLE contacts sync is implemented in source but build and physical-device validation for version 0.1.16 are pending"
   ],
   "test_documents": [
     "docs/DEVICE_COMPATIBILITY_MATRIX_FA.md",
@@ -47,7 +47,8 @@
     "docs/ROADMAP_AND_DUAL_TRACK_PLAN_FA.md",
     "docs/RELEASE_NOTES_0_1_11_FA.md",
     "docs/RELEASE_NOTES_0_1_14_FA.md",
-    "docs/RELEASE_NOTES_0_1_15_FA.md"
+    "docs/RELEASE_NOTES_0_1_15_FA.md",
+    "docs/RELEASE_NOTES_0_1_16_FA.md"
   ],
   "device_test_update": "A54 two physical SIMs confirmed at modem level; app-level SubscriptionManager diagnostics added",
   "build_fix": "AGP 9.1.1 / Gradle 9.3.1 / compileSdk 37",
@@ -74,5 +75,10 @@
     "BLE SMS receive, send request, and send-result forwarding",
     "BLE SIM list and last-15-message synchronization",
     "ATT MTU-aware fragment queue and reassembly"
+  ],
+  "features_0_1_16": [
+    "Android READ_CONTACTS runtime consent",
+    "Encrypted BLE contacts batch transfer",
+    "iOS contacts list and local search"
   ]
 }

@@ -12,6 +12,7 @@ struct ContentView: View {
     @State private var selectedSIM = -1
     @State private var recipient = ""
     @State private var bodyText = ""
+    @State private var contactsQuery = ""
     @StateObject private var blePairing = BLEPairingManager()
     @State private var showQRScanner = false
 
@@ -96,6 +97,36 @@ struct ContentView: View {
                         }
                         .onChange(of: gateway.sims.map(\.subscriptionId)) { _, ids in
                             if !ids.contains(selectedSIM) { selectedSIM = ids.first ?? -1 }
+                        }
+                    }
+                }
+
+                Section("Android Contacts • BLE") {
+                    Text(gateway.contactsSyncStatus).font(.footnote).foregroundStyle(.secondary)
+                    Button("همگام‌سازی مخاطبین از اندروید") {
+                        if !blePairing.requestContacts() {
+                            gateway.status = "ابتدا اتصال BLE را برقرار کنید"
+                        }
+                    }
+                    .disabled(!blePairing.isDataChannelReady)
+                    if !gateway.contacts.isEmpty {
+                        TextField("جست‌وجوی نام یا شماره", text: $contactsQuery)
+                        let filtered = gateway.contacts.filter {
+                            contactsQuery.isEmpty || $0.name.localizedCaseInsensitiveContains(contactsQuery) || $0.phone.localizedCaseInsensitiveContains(contactsQuery)
+                        }
+                        ForEach(filtered.prefix(300)) { contact in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(contact.name).font(.headline)
+                                HStack {
+                                    Text(contact.phone)
+                                    Spacer()
+                                    if !contact.label.isEmpty { Text(contact.label).foregroundStyle(.secondary) }
+                                }.font(.caption)
+                            }
+                            .textSelection(.enabled)
+                        }
+                        if filtered.count > 300 {
+                            Text("برای نمایش سریع، ۳۰۰ نتیجه اول نشان داده می‌شود.").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }

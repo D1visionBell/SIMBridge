@@ -11,6 +11,10 @@ import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import androidx.core.content.ContextCompat
 import android.os.ParcelUuid
 import android.os.Handler
 import android.os.Looper
@@ -365,6 +369,7 @@ class SimBridgeBlePairing(
             plain.fill(0)
             when (request.optString("type")) {
                 "PING" -> sendSecureJson(JSONObject().put("type", "PONG"))
+                "CONTACTS_REQUEST" -> sendContacts()
                 "SMS_SEND_REQUEST" -> {
                     requestId = request.optString("requestId").ifBlank { UUID.randomUUID().toString() }
                     SmsSender(context).send(requestId, request.getInt("subscriptionId"), request.getString("to"), request.getString("body"))
@@ -384,6 +389,66 @@ class SimBridgeBlePairing(
             BluetoothGatt.GATT_FAILURE
         } finally {
             if (sessionKey == null) key.fill(0)
+        }
+    }
+
+    /** Exports contacts only after the Android user has granted READ_CONTACTS. */
+    fun sendContacts() {
+        if (!notificationsEnabled || connectedDevice == null || sessionKey == null) {
+            onStatus("برای انتقال مخاطبین ابتدا آیفون را با BLE متصل کنید")
+            return
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            sendSecureJson(JSONObject().put("type", "CONTACTS_SYNC_ERROR").put("message", "READ_CONTACTS permission is not granted"))
+            onStatus("مجوز مخاطبین صادر نشده است؛ ابتدا مجوز را در اندروید فعال کنید")
+            return
+        }
+        try {
+            val rows = ArrayList<JSONObject>()
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.TYPE
+            )
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection, null, null,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} COLLATE NOCASE ASC"
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val typeIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.TYPE)
+                while (cursor.moveToNext()) {
+                    val contactId = if (idIndex >= 0) cursor.getString(idIndex).orEmpty() else ""
+                    val name = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
+                    val number = if (numberIndex >= 0) cursor.getString(numberIndex).orEmpty() else ""
+                    val type = if (typeIndex >= 0) cursor.getInt(typeIndex) else 0
+                    if (number.isNotBlank()) {
+                        rows.add(JSONObject().put("id", "$contactId:$number")
+                            .put("name", name.ifBlank { number })
+                            .put("phone", number)
+                            .put("label", ContactsContract.CommonDataKinds.Phone.getTypeLabel(context.resources, type, "").toString()))
+                    }
+                }
+            }
+            val batchSize = 20
+            val batches = rows.chunked(batchSize).ifEmpty { listOf(emptyList()) }
+            val syncId = UUID.randomUUID().toString()
+            batches.forEachIndexed { index, batch ->
+                val payload = org.json.JSONArray()
+                batch.forEach { payload.put(it) }
+                sendSecureJson(JSONObject().put("type", "CONTACTS_SYNC")
+                    .put("syncId", syncId).put("batchIndex", index)
+                    .put("batchCount", batches.size).put("totalContacts", rows.size)
+                    .put("contacts", payload))
+            }
+            onStatus("ارسال ${rows.size} شماره مخاطب از طریق BLE آغاز شد")
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to read contacts", e)
+            sendSecureJson(JSONObject().put("type", "CONTACTS_SYNC_ERROR")
+                .put("message", e.localizedMessage ?: "Unable to read contacts"))
         }
     }
 

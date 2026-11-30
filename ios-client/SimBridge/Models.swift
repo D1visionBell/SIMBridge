@@ -19,3 +19,10 @@ struct SimInfo: Identifiable, Hashable {
     let carrierName: String
     var id: Int { subscriptionId }
 }
+
+struct BridgeContact: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let phone: String
+    let label: String
+}

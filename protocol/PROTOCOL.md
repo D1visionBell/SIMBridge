@@ -135,3 +135,13 @@ The existing DATA characteristic carries encrypted JSON application messages in 
 Because ATT payload size varies, the encrypted frame is fragmented. Each ATT fragment starts with `messageId(2) || fragmentIndex(2) || fragmentCount(2) || totalFrameLength(2) || fragmentBytes`, all integer fields big-endian. Fragments are written with response and reassembled in order before AES-GCM validation. Notifications use the same fragment header and are sent sequentially. Maximum encrypted frame length is 60,000 bytes.
 
 BLE is the primary transport for SMS when the secure GATT channel is active. WebSocket remains an optional Wi-Fi fallback and is not required for the BLE SMS path.
+
+
+## BLE Contacts Sync (v0.1.16)
+
+- iOS → Android: `CONTACTS_REQUEST` over the authenticated AES-GCM BLE data channel.
+- Android → iOS: one or more `CONTACTS_SYNC` frames with `syncId`, `batchIndex`, `batchCount`, `totalContacts`, and `contacts`.
+- Each contact row contains `id`, `name`, `phone`, and `label`.
+- Android requires explicit runtime `READ_CONTACTS` permission. If permission is missing, the Android UI prompts the user; no contacts are read before consent.
+- The Android implementation sends at most 20 phone-number rows per batch.
+- Errors are reported as `CONTACTS_SYNC_ERROR`.
