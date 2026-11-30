@@ -6,7 +6,7 @@ import CryptoKit
 import AVFAudio
 
 @MainActor
-final class GatewayClient: ObservableObject, @preconcurrency CXProviderDelegate {
+final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProviderDelegate {
     @Published private(set) var isConnected = false
     @Published private(set) var isConnecting = false
     @Published var status = "Disconnected"
@@ -42,7 +42,8 @@ final class GatewayClient: ObservableObject, @preconcurrency CXProviderDelegate 
     @Published private(set) var hasBLEPairingCredential = false
     @Published private(set) var reconnectEnabled = false
 
-    init() {
+    override init() {
+        super.init()
         configureCallKit()
         messages = IOSMessageStore.load()
         savedHost = keychainRead(account: "gateway-host") ?? ""
