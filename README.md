@@ -67,3 +67,8 @@ After a successful SIMBridge BLE pairing, the iOS client stores the pairing secr
 ## نسخه 0.1.16
 
 همگام‌سازی مخاطبین اندروید به آیفون از طریق BLE رمزنگاری‌شده اضافه شده است. برای جزئیات و روش آزمایش به `docs/RELEASE_NOTES_0_1_16_FA.md` مراجعه کنید.
+
+
+## Version 0.1.17
+
+Fixes BLE contact-sync crashes by bounding notification fragments to the negotiated ATT MTU and the 512-byte GATT attribute-value limit. Notification errors are handled without crashing the gateway. The encrypted frame format and SMS path remain unchanged.

@@ -172,8 +172,12 @@ class SimBridgeBlePairing(
                     }
 
                     override fun onMtuChanged(device: android.bluetooth.BluetoothDevice, mtu: Int) {
-                        negotiatedMtu = mtu
-                        onStatus("BLE MTU مذاکره شد: $mtu")
+                        // ATT MTU can be 517, but a GATT attribute value is capped at 512 bytes.
+                        // Keep the negotiated value bounded and build notifications against both limits.
+                        if (connectedDevice?.address == device.address) {
+                            negotiatedMtu = mtu.coerceIn(MIN_ATT_MTU, MAX_ATT_MTU)
+                            onStatus("BLE MTU مذاکره شد: $negotiatedMtu")
+                        }
                     }
 
                     override fun onNotificationSent(device: android.bluetooth.BluetoothDevice, status: Int) {
@@ -469,15 +473,18 @@ class SimBridgeBlePairing(
             val encrypted = cipher.doFinal(json.toString().toByteArray(StandardCharsets.UTF_8))
             val frame = ByteBuffer.allocate(8 + 12 + encrypted.size).put(aad).put(nonce).put(encrypted).array()
             if (frame.size > 60000) return
-            val mtuPayload = (negotiatedMtu - 3).coerceAtLeast(20)
-            val chunkSize = (mtuPayload - 8).coerceAtLeast(1)
+            // Notification value length is min(ATT_MTU - 3, 512). The 8-byte
+            // SIMBridge fragment header is included in that limit. In particular,
+            // MTU 517 must not produce a 514-byte notification (Android rejects it).
+            val notificationLimit = minOf((negotiatedMtu - 3).coerceAtLeast(20), MAX_GATT_ATTRIBUTE_VALUE_LENGTH)
+            val chunkSize = (notificationLimit - FRAGMENT_HEADER_LENGTH).coerceAtLeast(1)
             val count = (frame.size + chunkSize - 1) / chunkSize
             if (count > 65535) { onStatus("پیام برای انتقال BLE بیش از حد بزرگ است"); return }
             val messageId = (sequence and 0xffff).toInt()
             var offset = 0
             for (index in 0 until count) {
                 val end = minOf(frame.size, offset + chunkSize)
-                val packet = ByteBuffer.allocate(8 + end - offset)
+                val packet = ByteBuffer.allocate(FRAGMENT_HEADER_LENGTH + end - offset)
                     .putShort(messageId.toShort()).putShort(index.toShort()).putShort(count.toShort())
                     .putShort(frame.size.toShort()).put(frame, offset, end - offset).array()
                 notifyQueue.add(packet)
@@ -497,14 +504,34 @@ class SimBridgeBlePairing(
         val characteristic = dataCharacteristic ?: return
         val packet = notifyQueue.removeFirst()
         val server = gattServer ?: return
-        val result = if (android.os.Build.VERSION.SDK_INT >= 33) {
-            server.notifyCharacteristicChanged(device, characteristic, false, packet)
-        } else {
-            @Suppress("DEPRECATION")
-            run { characteristic.value = packet; server.notifyCharacteristicChanged(device, characteristic, false) }
+        val notificationLimit = minOf((negotiatedMtu - 3).coerceAtLeast(20), MAX_GATT_ATTRIBUTE_VALUE_LENGTH)
+        if (packet.size > notificationLimit || packet.size > MAX_GATT_ATTRIBUTE_VALUE_LENGTH) {
+            notifyQueue.clear()
+            notificationInFlight = false
+            Log.e(TAG, "Oversized queued BLE notification: ${packet.size} bytes; allowed=$notificationLimit, mtu=$negotiatedMtu")
+            onStatus("بسته BLE بزرگ‌تر از ظرفیت اتصال بود؛ انتقال متوقف شد. دوباره همگام‌سازی کنید")
+            return
         }
-        if (result == BluetoothGatt.GATT_SUCCESS) notificationInFlight = true
-        else { notifyQueue.clear(); onStatus("ارسال BLE notification شروع نشد: $result") }
+        try {
+            val result = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                server.notifyCharacteristicChanged(device, characteristic, false, packet)
+            } else {
+                @Suppress("DEPRECATION")
+                run { characteristic.value = packet; server.notifyCharacteristicChanged(device, characteristic, false) }
+            }
+            if (result == BluetoothGatt.GATT_SUCCESS) notificationInFlight = true
+            else { notifyQueue.clear(); onStatus("ارسال BLE notification شروع نشد: $result") }
+        } catch (e: IllegalArgumentException) {
+            notificationInFlight = false
+            notifyQueue.clear()
+            Log.e(TAG, "Android rejected BLE notification length=${packet.size}, mtu=$negotiatedMtu", e)
+            onStatus("اندازه بسته BLE توسط Android رد شد؛ برنامه پایدار ماند. دوباره همگام‌سازی کنید")
+        } catch (e: SecurityException) {
+            notificationInFlight = false
+            notifyQueue.clear()
+            Log.e(TAG, "BLE notification permission failure", e)
+            onStatus("مجوز ارسال BLE در دسترس نیست")
+        }
     }
 
     fun stop() {
@@ -556,6 +583,10 @@ class SimBridgeBlePairing(
 
     companion object {
         private const val TAG = "SIMBridgeBLE"
+        private const val MIN_ATT_MTU = 23
+        private const val MAX_ATT_MTU = 517
+        private const val MAX_GATT_ATTRIBUTE_VALUE_LENGTH = 512
+        private const val FRAGMENT_HEADER_LENGTH = 8
         val SERVICE_UUID: UUID = UUID.fromString("a2f10001-7d3a-4e91-9b12-6c8e5f204001")
         val OFFER_UUID: UUID = UUID.fromString("a2f10002-7d3a-4e91-9b12-6c8e5f204001")
         val PEER_KEY_UUID: UUID = UUID.fromString("a2f10003-7d3a-4e91-9b12-6c8e5f204001")
