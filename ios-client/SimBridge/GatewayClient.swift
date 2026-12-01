@@ -4,6 +4,9 @@ import Security
 import CryptoKit
 @preconcurrency import CallKit
 import AVFAudio
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @MainActor
 final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProviderDelegate {
@@ -25,6 +28,7 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
     private var callProvider: CXProvider?
     private let callController = CXCallController()
     private var currentCallUUID: UUID?
+    private var callKitTestUUID: UUID?
     private var callAnswerRequested = false
     private var pendingCallActions: [String: CXCallAction] = [:]
     var callContactName: String? {
@@ -65,7 +69,53 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
         let provider = CXProvider(configuration: configuration)
         provider.setDelegate(self, queue: nil)
         callProvider = provider
-        record("CALLKIT provider configured video=false groups=1 callsPerGroup=1 handles=phoneNumber,generic")
+        let backgroundModes = (Bundle.main.infoDictionary?["UIBackgroundModes"] as? [String] ?? []).joined(separator: ",")
+        record("CALLKIT provider configured bundleID=\(Bundle.main.bundleIdentifier ?? "unknown") backgroundModes=[\(backgroundModes)] video=false groups=1 callsPerGroup=1 handles=phoneNumber,generic")
+    }
+
+    /// Presents a local, synthetic CallKit incoming call. It does not contact Android.
+    func runCallKitSelfTest() {
+        guard let callProvider else {
+            record("CALLKIT SELFTEST failed: provider is nil")
+            callControlStatus = "CallKit provider آماده نیست"
+            return
+        }
+        guard callKitTestUUID == nil else {
+            record("CALLKIT SELFTEST skipped: test call already pending")
+            callControlStatus = "تماس آزمایشی قبلی هنوز فعال است"
+            return
+        }
+        guard currentCallUUID == nil && callState != "RINGING" && callState != "OFFHOOK" else {
+            record("CALLKIT SELFTEST skipped: a real call is active or being reported")
+            callControlStatus = "ابتدا تماس واقعی را پایان دهید"
+            return
+        }
+        let uuid = UUID()
+        callKitTestUUID = uuid
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: .generic, value: "SIMBridge Test Call")
+        update.localizedCallerName = "SIMBridge Test"
+        update.hasVideo = false
+        let modes = (Bundle.main.infoDictionary?["UIBackgroundModes"] as? [String] ?? []).joined(separator: ",")
+        #if canImport(UIKit)
+        let appState = UIApplication.shared.applicationState.rawValue
+        #else
+        let appState = -1
+        #endif
+        record("CALLKIT SELFTEST started uuid=\(uuid.uuidString) bundleID=\(Bundle.main.bundleIdentifier ?? "unknown") backgroundModes=[\(modes)] appState=\(appState) handleType=generic")
+        callProvider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let error {
+                    self.record("CALLKIT SELFTEST failed uuid=\(uuid.uuidString) \(self.describeCallKitError(error))")
+                    if self.callKitTestUUID == uuid { self.callKitTestUUID = nil }
+                    self.callControlStatus = "آزمایش CallKit ناموفق بود؛ گزارش را بررسی کنید"
+                } else {
+                    self.record("CALLKIT SELFTEST reported successfully uuid=\(uuid.uuidString)")
+                    self.callControlStatus = "تماس آزمایشی CallKit گزارش شد؛ نمایش آیفون را بررسی کنید"
+                }
+            }
+        }
     }
 
     private func describeCallKitError(_ error: Error) -> String {
@@ -102,7 +152,13 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
         update.localizedCallerName = callContactName
         update.hasVideo = false
         let handleTypeLabel = callNumber.isEmpty ? "generic" : "phoneNumber"
-        record("CALLKIT incoming report started uuid=\(uuid.uuidString) handleType=\(handleTypeLabel) numberPresent=\(!callNumber.isEmpty) contactNamePresent=\(callContactName != nil)")
+        let modes = (Bundle.main.infoDictionary?["UIBackgroundModes"] as? [String] ?? []).joined(separator: ",")
+        #if canImport(UIKit)
+        let appState = UIApplication.shared.applicationState.rawValue
+        #else
+        let appState = -1
+        #endif
+        record("CALLKIT incoming report started uuid=\(uuid.uuidString) handleType=\(handleTypeLabel) numberPresent=\(!callNumber.isEmpty) contactNamePresent=\(callContactName != nil) bundleID=\(Bundle.main.bundleIdentifier ?? "unknown") backgroundModes=[\(modes)] appState=\(appState)")
         callProvider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
@@ -169,6 +225,7 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
         pendingCallActions.values.forEach { $0.fail() }
         pendingCallActions.removeAll()
         currentCallUUID = nil
+        callKitTestUUID = nil
         callAnswerRequested = false
         callState = "—"
         callNumber = ""
@@ -178,11 +235,24 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
 
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         record("CALLKIT answer action received uuid=\(action.callUUID.uuidString)")
+        if callKitTestUUID == action.callUUID {
+            action.fulfill()
+            provider.reportCall(with: action.callUUID, endedAt: Date(), reason: .remoteEnded)
+            callKitTestUUID = nil
+            record("CALLKIT SELFTEST answered locally; no Android command sent")
+            return
+        }
         submitCallKitAction(action, command: "ANSWER")
     }
 
     func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
         record("CALLKIT end action received uuid=\(action.callUUID.uuidString) state=\(callState)")
+        if callKitTestUUID == action.callUUID {
+            action.fulfill()
+            callKitTestUUID = nil
+            record("CALLKIT SELFTEST ended locally; no Android command sent")
+            return
+        }
         let command = (callState == "RINGING" && !callAnswerRequested) ? "DECLINE" : "HANGUP"
         submitCallKitAction(action, command: command)
     }
@@ -329,7 +399,7 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
         // Replacing an old socket must never go through the user-facing Disconnect path.
         cleanupForReconnect()
         if !isAutomatic { diagnostics.removeAll() }
-        record("BUILD MARKER: SIMBridge 0.1.22 CallKit diagnostics")
+        record("BUILD MARKER: SIMBridge 0.1.23 CallKit self-test + VoIP background-mode experiment")
 
         let cleanedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedHost.isEmpty,

@@ -87,6 +87,11 @@ struct ContentView: View {
                 }
 
                 Section("Connection diagnostics") {
+                    Button("آزمایش نمایش تماس iOS (بدون تماس واقعی)", systemImage: "phone.badge.waveform") {
+                        gateway.runCallKitSelfTest()
+                    }
+                    Text("این آزمایش یک تماس ساختگی با نام SIMBridge Test را مستقیماً به CallKit می‌دهد؛ به A54 فرمان نمی‌فرستد و تماس سیم‌کارتی واقعی نیست. پس از زدن دکمه، نمایش صفحه تماس و لاگ SELFTEST را بررسی کنید.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     if gateway.diagnostics.isEmpty {
                         Text("After Connect, diagnostic events will appear here.")
                             .font(.footnote).foregroundStyle(.secondary)
