@@ -65,11 +65,33 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
         let provider = CXProvider(configuration: configuration)
         provider.setDelegate(self, queue: nil)
         callProvider = provider
-        record("CALLKIT provider configured")
+        record("CALLKIT provider configured video=false groups=1 callsPerGroup=1 handles=phoneNumber,generic")
+    }
+
+    private func describeCallKitError(_ error: Error) -> String {
+        let nsError = error as NSError
+        let details = nsError.userInfo
+            .map { "\($0.key)=\(String(describing: $0.value))" }
+            .sorted()
+            .joined(separator: ";")
+        let underlying: String
+        if let value = nsError.userInfo[NSUnderlyingErrorKey] as? NSError {
+            underlying = "\(value.domain)/\(value.code):\(value.localizedDescription)"
+        } else {
+            underlying = "none"
+        }
+        return "domain=\(nsError.domain) code=\(nsError.code) description=\(nsError.localizedDescription) userInfo={\(details)} underlying={\(underlying)}"
     }
 
     private func reportIncomingCall() {
-        guard currentCallUUID == nil, let callProvider else { return }
+        guard let callProvider else {
+            record("CALLKIT incoming report skipped: provider is nil")
+            return
+        }
+        guard currentCallUUID == nil else {
+            record("CALLKIT incoming report skipped: call already tracked uuid=\(currentCallUUID!.uuidString)")
+            return
+        }
         callAnswerRequested = false
         let uuid = UUID()
         currentCallUUID = uuid
@@ -79,11 +101,13 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
         update.remoteHandle = CXHandle(type: handleType, value: value)
         update.localizedCallerName = callContactName
         update.hasVideo = false
+        let handleTypeLabel = callNumber.isEmpty ? "generic" : "phoneNumber"
+        record("CALLKIT incoming report started uuid=\(uuid.uuidString) handleType=\(handleTypeLabel) numberPresent=\(!callNumber.isEmpty) contactNamePresent=\(callContactName != nil)")
         callProvider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
                 if let error {
-                    self.record("CALLKIT incoming report failed: \(error.localizedDescription)")
+                    self.record("CALLKIT incoming report failed \(self.describeCallKitError(error))")
                     if self.currentCallUUID == uuid { self.currentCallUUID = nil }
                 } else {
                     self.record("CALLKIT incoming call reported uuid=\(uuid.uuidString)")
@@ -141,6 +165,7 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
     }
 
     func providerDidReset(_ provider: CXProvider) {
+        record("CALLKIT providerDidReset callback received")
         pendingCallActions.values.forEach { $0.fail() }
         pendingCallActions.removeAll()
         currentCallUUID = nil
@@ -152,10 +177,12 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
     }
 
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+        record("CALLKIT answer action received uuid=\(action.callUUID.uuidString)")
         submitCallKitAction(action, command: "ANSWER")
     }
 
     func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
+        record("CALLKIT end action received uuid=\(action.callUUID.uuidString) state=\(callState)")
         let command = (callState == "RINGING" && !callAnswerRequested) ? "DECLINE" : "HANGUP"
         submitCallKitAction(action, command: command)
     }
@@ -302,7 +329,7 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
         // Replacing an old socket must never go through the user-facing Disconnect path.
         cleanupForReconnect()
         if !isAutomatic { diagnostics.removeAll() }
-        record("BUILD MARKER: SIMBridge 0.1.21 audio investigation baseline")
+        record("BUILD MARKER: SIMBridge 0.1.22 CallKit diagnostics")
 
         let cleanedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedHost.isEmpty,
