@@ -258,9 +258,9 @@ final class GatewayClient: NSObject, ObservableObject, @preconcurrency CXProvide
     }
 
     func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
-        let inputs = audioSession.currentRoute.inputs.map { "\\($0.portType.rawValue):\\($0.portName)" }.joined(separator: ",")
-        let outputs = audioSession.currentRoute.outputs.map { "\\($0.portType.rawValue):\\($0.portName)" }.joined(separator: ",")
-        record("CALLKIT audio session activated category=\\(audioSession.category.rawValue) mode=\\(audioSession.mode.rawValue) sampleRate=\\(audioSession.sampleRate) ioBuffer=\\(audioSession.ioBufferDuration) inputs=[\\(inputs)] outputs=[\\(outputs)]")
+        let inputs = audioSession.currentRoute.inputs.map { "\($0.portType.rawValue):\($0.portName)" }.joined(separator: ",")
+        let outputs = audioSession.currentRoute.outputs.map { "\($0.portType.rawValue):\($0.portName)" }.joined(separator: ",")
+        record("CALLKIT audio session activated category=\(audioSession.category.rawValue) mode=\(audioSession.mode.rawValue) sampleRate=\(audioSession.sampleRate) ioBuffer=\(audioSession.ioBufferDuration) inputs=[\(inputs)] outputs=[\(outputs)]")
         record("AUDIO_DIAG iOS CallKit session active; media bridge not yet connected")
     }
 
