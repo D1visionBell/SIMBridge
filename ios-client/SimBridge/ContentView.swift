@@ -79,7 +79,7 @@ struct ContentView: View {
                                 }
                             }
                             Text(gateway.callControlStatus).font(.caption).foregroundStyle(.secondary)
-                            Text("کنترل تماس فعال است؛ صدای مکالمه هنوز از مسیر صوتی جداگانه منتقل می‌شود.")
+                            Text("کنترل تماس فعال است؛ مسیر صوتی در حال بررسی سازگاری و دسترسی سامسونگ است.")
                                 .font(.caption2).foregroundStyle(.orange)
                         }
                     }

@@ -5,8 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.app.role.RoleManager
-import android.provider.Settings
 import android.graphics.Bitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
@@ -33,13 +31,6 @@ class MainActivity : ComponentActivity() {
     private var bleManager: SimBridgeBlePairing? = null
     private var bleStatusState: androidx.compose.runtime.MutableState<String>? = null
     private var qrPayloadState: androidx.compose.runtime.MutableState<String?>? = null
-    private var dialerRoleState: androidx.compose.runtime.MutableState<Boolean>? = null
-
-    private val dialerRoleLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        dialerRoleState?.value = isDefaultDialer()
-    }
 
     private val blePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -102,8 +93,6 @@ class MainActivity : ComponentActivity() {
             val callLogStatus = remember { mutableStateOf(callLogPermissionSummary()) }
             callLogPermissionStatusState = callLogStatus
             val qrPayload = remember { mutableStateOf<String?>(null) }
-            val dialerRoleSnapshot = remember { mutableStateOf(isDefaultDialer()) }
-            dialerRoleState = dialerRoleSnapshot
             bleStatusState = bleStatus
             qrPayloadState = qrPayload
 
@@ -130,45 +119,22 @@ class MainActivity : ComponentActivity() {
                     onSyncContacts = { requestContactsAccess() },
                     callLogPermissionStatus = callLogStatus.value,
                     onEnableCallerId = { requestCallLogAccess() },
-                    isDefaultDialer = dialerRoleSnapshot.value,
-                    onRequestDefaultDialer = { requestDefaultDialerRole() },
-                    onRestorePhoneApp = { openDefaultAppsSettings() }
+                    onAudioDiagnostics = { runAudioDiagnostics() }
                 )
             }
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        dialerRoleState?.value = isDefaultDialer()
-    }
-
-    private fun isDefaultDialer(): Boolean = runCatching {
-        getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
-    }.getOrDefault(false)
-
-    private fun requestDefaultDialerRole() {
-        val manager = getSystemService(RoleManager::class.java)
-        if (!manager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
-            bleStatusState?.value = "نقش برنامه پیش‌فرض تماس در این نسخه اندروید در دسترس نیست"
-            return
-        }
-        if (manager.isRoleHeld(RoleManager.ROLE_DIALER)) {
-            dialerRoleState?.value = true
-            return
-        }
-        dialerRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
-    }
-
-    private fun openDefaultAppsSettings() {
-        runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
-            .onFailure { bleStatusState?.value = "بازکردن تنظیمات برنامه‌های پیش‌فرض ناموفق بود: ${it.localizedMessage}" }
     }
 
     override fun onDestroy() {
         bleManager?.stop()
         bleManager = null
         super.onDestroy()
+    }
+
+    private fun runAudioDiagnostics() {
+        val lines = AudioRouteDiagnostics.collect(this)
+        lines.forEach { android.util.Log.i("SIMBridgeAudio", it) }
+        bleStatusState?.value = "گزارش صوتی ثبت شد؛ در Logcat فیلتر SIMBridgeAudio را جست‌وجو کنید"
     }
 
     private fun requestCallLogAccess() {
@@ -284,9 +250,7 @@ private fun GatewayHome(
     onSyncContacts: () -> Unit,
     callLogPermissionStatus: String,
     onEnableCallerId: () -> Unit,
-    isDefaultDialer: Boolean,
-    onRequestDefaultDialer: () -> Unit,
-    onRestorePhoneApp: () -> Unit,
+    onAudioDiagnostics: () -> Unit,
 ) {
     var disclosed by remember { mutableStateOf(false) }
     var providerUrl by remember { mutableStateOf(pushProviderUrl) }
@@ -359,24 +323,11 @@ private fun GatewayHome(
         }
         ElevatedCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("کنترل تماس از آیفون", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (isDefaultDialer) "SIMBridge برنامه پیش‌فرض تماس است؛ سرویس Telecom برای پاسخ و رد تماس فعال می‌شود."
-                    else "برای پاسخ و رد واقعی تماس از آیفون، Android باید SIMBridge را به‌عنوان برنامه پیش‌فرض تماس بشناسد. این تغییر فقط با تأیید شما انجام می‌شود.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                if (isDefaultDialer) {
-                    Text("وضعیت: برنامه پیش‌فرض تماس فعال است", color = MaterialTheme.colorScheme.primary)
-                    OutlinedButton(onClick = onRestorePhoneApp, modifier = Modifier.fillMaxWidth()) {
-                        Text("بازگرداندن Phone سامسونگ به‌عنوان پیش‌فرض")
-                    }
-                    Text("در صفحه تنظیمات، Default apps سپس Phone app و برنامه Phone سامسونگ را انتخاب کنید.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    Button(onClick = onRequestDefaultDialer, modifier = Modifier.fillMaxWidth()) {
-                        Text("فعال‌سازی SIMBridge به‌عنوان برنامه پیش‌فرض تماس")
-                    }
+                Text("بررسی مسیر صوتی (فقط تشخیصی)", style = MaterialTheme.typography.titleMedium)
+                Text("این بررسی فقط قابلیت‌های Audio و کدک Opus و مسیرهای ورودی/خروجی را می‌خواند؛ ضبط صدا، تغییر مسیر تماس و تغییر برنامه پیش‌فرض انجام نمی‌دهد.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onAudioDiagnostics, modifier = Modifier.fillMaxWidth()) {
+                    Text("اجرای بررسی صوتی")
                 }
-                Text("تغییر برنامه پیش‌فرض، تماس‌های عادی گوشی را تحت تأثیر قرار می‌دهد. هر زمان بخواهید می‌توانید Phone سامسونگ را از تنظیمات دوباره انتخاب کنید.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("شروع Gateway") }

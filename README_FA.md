@@ -1,3 +1,7 @@
+## آخرین وضعیت توسعه: 0.1.24
+
+این بسته شامل ابزار تشخیصی فقط‌خواندنی مسیر صوتی Android/iOS و گزارش محدودیت‌های Audio Bridge است. **انتقال واقعی صدای تماس هنوز پیاده‌سازی نشده است.** برای جزئیات به `docs/RELEASE_NOTES_0.1.24_FA.md` و `docs/BLE_AUDIO_CHANNEL_DESIGN_DRAFT_FA.md` مراجعه کنید.
+
 # SIMBridge iOS Wi-Fi connection fix 0.1.7
 
 این Patch دو اصلاح دارد:
