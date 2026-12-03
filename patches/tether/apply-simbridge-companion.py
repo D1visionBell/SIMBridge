@@ -10,6 +10,7 @@ CALLS=ROOT/"android/app/src/main/java/app/tether/telecom/Calls.kt"
 ADB=ROOT/"android/app/src/main/java/app/tether/adb/Adb.kt"
 STRINGS=ROOT/"android/app/src/main/res/values/strings.xml"
 GRADLE=ROOT/"android/app/build.gradle.kts"
+CRYPTO=ROOT/"android/core/src/main/java/app/tether/core/Crypto.kt"
 
 def once(t,a,b,label):
     n=t.count(a)
@@ -147,13 +148,23 @@ for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml")
         ET.indent(vt,space="    ")
         vt.write(values_file,encoding="utf-8",xml_declaration=True)
 
-# Separate application identity prevents replacing upstream Tether on the test phone.
+# Keep the historic SIMBridge Android package identity.
 g=GRADLE.read_text()
-if 'applicationIdSuffix = ".simbridge"' not in g:
+g=once(g,'applicationId = "app.tether.android"','applicationId = "com.simbridge.gateway"',"SIMBridge Android application id")
+if 'versionNameSuffix = "-simbridge-companion"' not in g:
     marker='        release {'
     if marker not in g: raise SystemExit("release build type missing")
-    g=g.replace(marker,marker+'\n            applicationIdSuffix = ".simbridge"\n            versionNameSuffix = "-simbridge-companion"',1)
+    g=g.replace(marker,marker+'\n            versionNameSuffix = "-simbridge-companion"',1)
 GRADLE.write_text(g)
+
+# Generate SIMBridge QR links while continuing to parse legacy Tether QR links.
+pc=CRYPTO.read_text()
+pc=once(pc,'const val LINK_PREFIX = "tether://pair?c="','const val LINK_PREFIX = "simbridge://pair?c="',"SIMBridge QR link prefix")
+pc=once(pc,'return t.startsWith("tether://pair?") || t.startsWith("tether:pair?") || t.startsWith("tether://pair/?")',
+'''return t.startsWith("simbridge://pair?") || t.startsWith("simbridge:pair?") || t.startsWith("simbridge://pair/?") ||
+                t.startsWith("tether://pair?") || t.startsWith("tether:pair?") || t.startsWith("tether://pair/?")''',
+"legacy QR parser")
+CRYPTO.write_text(pc)
 
 assert "ROLE_DIALER" not in MAIN.read_text()
 assert "requestDialerRole" not in MAIN.read_text()
