@@ -13,9 +13,8 @@ def once(t,a,b,label):
     return t.replace(a,b,1)
 
 m=MANIFEST.read_text()
-m=re.sub(r'(<activity\s+android:name="\.ui\.DialerActivity"[^>]*>).*?(</activity>)',
-         r'\1\n            <intent-filter>\n                <action android:name="android.intent.action.MAIN" />\n            </intent-filter>\n        \2',m,count=1,flags=re.S)
-m=re.sub(r'(<activity\s+android:name="\.ui\.DialerActivity")\s+android:exported="true"',r'\1 android:exported="false"',m,count=1)
+m=re.sub(r'<activity\s+android:name="\.ui\.DialerActivity"[^>]*>.*?</activity>',
+         '<activity android:name=".ui.DialerActivity" android:exported="false" />',m,count=1,flags=re.S)
 m=re.sub(r'\s*<service\s+android:name="\.telecom\.TetherScreeningService".*?</service>','',m,count=1,flags=re.S)
 m=re.sub(r'\s*<receiver\s+android:name="\.telecom\.MissedCallReceiver".*?</receiver>','',m,count=1,flags=re.S)
 m=re.sub(r'\s*<meta-data android:name="android.telecom.IN_CALL_SERVICE_UI"[^>]*/>','',m,count=1)
@@ -125,7 +124,7 @@ g=GRADLE.read_text()
 if 'applicationIdSuffix += ".simbridge"' not in g:
     marker='    buildTypes {'
     if marker not in g: raise SystemExit("buildTypes block missing")
-    g=g.replace(marker,marker+'\n        release {\n            applicationIdSuffix += ".simbridge"\n            versionNameSuffix = "-simbridge-companion"\n        }',1)
+    g=g.replace('        release {','        release {\n            applicationIdSuffix = ".simbridge"\n            versionNameSuffix = "-simbridge-companion"',1)
 GRADLE.write_text(g)
 assert "ROLE_DIALER" not in MAIN.read_text()
 assert "IN_CALL_SERVICE_UI" not in MANIFEST.read_text()
