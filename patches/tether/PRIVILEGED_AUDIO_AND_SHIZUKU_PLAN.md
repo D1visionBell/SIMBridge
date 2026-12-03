@@ -1,52 +1,76 @@
-# Privileged call audio and persistent shell bridge — engineering plan
+# Persistent shell audio bridge — iTell-style implementation plan
 
-Status: AOSP Android 17 permission model reviewed; independent implementation not yet merged into the app. No GPL source code has been copied.
+Status: exact iTell 1.7.52 APK inspected. Shizuku is not the primary plan; iTell uses its own app_process shell service and protected Binder provider. SIMBridge must implement an independent equivalent on top of Tether 1.3.3.
 
-## Findings
+## Verified iTell architecture
 
-AOSP Android 17 declares:
-- `CALL_COMPANION_APP` as a normal permission. It makes an app implementing `InCallService` eligible to receive active-call state and control.
-- `MANAGE_ONGOING_CALLS` as `signature|appop`; an ordinary app cannot grant itself this permission.
-- `CALL_AUDIO_INTERCEPTION` as a hidden system permission protected by `signature|privileged|role`, intended for access to call uplink/downlink audio. A normal app cannot obtain it merely by declaring it.
-- The shell UID (2000) has the privileged permissions needed for Android's call-audio interception APIs on AOSP. Tether's existing helper already uses shell UID for this reason.
+The exact APK contains:
+- ShellMain, ShellBinderProvider and IShellTap.
+- A shell process named itell_shell started with app_process /system/bin.
+- A ContentProvider protected by INTERACT_ACROSS_USERS_FULL, allowing the shell UID to obtain a Binder interface from the app.
+- A shell-side context attributed to com.android.shell.
+- A boot/package-replacement receiver and adbKeep control.
+- ensureCompanion(package, enabled), which sets MANAGE_ONGOING_CALLS app-op and registers the package with Telecom once per boot.
 
-A current Android 17 engineering write-up documents a working non-default-dialer companion path using three pieces:
-1. Declare `CALL_COMPANION_APP`.
-2. Have shell set the app-op `MANAGE_ONGOING_CALLS` to allow for the app package.
-3. Have shell add the package to Telecom's companion-app allowlist with `cmd telecom add-or-remove-call-companion-app <package> 1`.
+The saved A54 live log records a shell-UID process named BridgeShellTap. This is direct evidence of the shell process being active during the test.
 
-The Telecom override is in-memory and is lost on reboot or Telecom process restart. It must be reconciled idempotently at app startup and periodically. The exact command must be feature-detected and tested on the A54; it is not a public stable API.
+## ADB lifecycle: what the APK says
 
-## Why the current Tether helper is not enough
+iTell's UI resources describe one-time Wireless Debugging setup on unrooted devices. They also say the user may turn Wireless Debugging off after the shell helper is started. Optional recovery settings can:
+- Turn Wireless Debugging back on after a restart.
+- Open ADB TCP port 5555 after each restart until the next restart, so the helper can start without Wi-Fi; the authorized ADB key is still required.
 
-Tether 1.3.3 launches its shell audio helper through its own TLS ADB client and `adb shell app_process`. Its source comments and A54 observations show that adbd restarts can kill that helper; on Samsung, unplugging USB can restart adbd, and Wireless Debugging depends on Wi-Fi. This explains why the current helper can lose audio when Wi-Fi/debugging state changes.
+This explains why a previously provisioned iTell installation may not ask for Wireless Debugging again. It does not prove that the helper can survive every adbd restart or reboot without any recovery setting.
 
-## Candidate persistent bridge
+## SIMBridge implementation plan
 
-Use a Shizuku UserService as the long-lived shell-UID process:
-- Normal SIMBridge process: UI, BLE, SMS, contacts, CallKit, call state machine, Opus encoding/decoding.
-- Shell UserService: narrowly scoped call-audio capture/injection, `appops` and Telecom companion reconciliation.
-- IPC: authenticated Binder for control and a local socket/descriptor channel for PCM. Never expose a raw unauthenticated audio port.
-- The UserService runs as UID 2000 and can use hidden APIs; its lifecycle is tied to Shizuku rather than directly to adbd's process group.
-- Shizuku must be started through Wireless Debugging or one-time ADB and, per its documentation, must be started again after every reboot. Once running, the user can turn Wireless Debugging off; persistence until reboot and survival of Samsung-specific adbd restarts must be measured on the A54.
+### Phase A — Companion setup (implemented in the current patch)
 
-Do not state that this path is already implemented or proven on the A54. It is the next architecture spike. The exact iTell 1.7.52 implementation is still unknown; this plan is an independently researched fallback, not a claim about iTell.
+- Declare CALL_COMPANION_APP.
+- Keep an exported InCallService protected by BIND_INCALL_SERVICE, without IN_CALL_SERVICE_UI or CAR_MODE_UI metadata.
+- Never request ROLE_DIALER or a Call Companion RoleManager role.
+- From the existing ADB bootstrap, set appops MANAGE_ONGOING_CALLS allow and run cmd telecom add-or-remove-call-companion-app <package> 1 once per boot, using /proc/sys/kernel/random/boot_id to avoid duplicate registrations.
+- Keep Samsung Phone as the UI owner.
 
-## Audio implementation notes
+### Phase B — shell Binder process
 
-- Start from the device's actual audio policy and framework, not generic Android assumptions.
-- Verify that the A54 exposes telephony RX/TX routes and that both capture and injection APIs work while a real carrier call is active.
-- Use the exact hidden audio attributes and call-redirection mode required by the A54 framework. A stream of PCM frames alone does not prove that the correct telephony route is connected.
-- Keep microphone muting and local earpiece behavior explicit and reversible when the call ends or the privileged process dies.
-- Preserve the existing Tether audio transport initially; only after the shell-side audio source is proven should Opus parameters or BLE framing be tuned against iTell.
+Independently implement:
+1. A SIMBridge ShellBinderProvider protected by INTERACT_ACROSS_USERS_FULL.
+2. A small AIDL contract for authenticated shell-service attach/status/stop operations.
+3. A ShellMain entry point launched through the existing ADB pairing key and app_process.
+4. A shell context attributed to com.android.shell, with strict package/token/version validation.
+5. The current Tether audio helper can initially keep its authenticated loopback PCM socket; the Binder provider manages its lifecycle and health. A later change may move PCM to Binder file descriptors if measurements justify it.
+6. A boot-scoped helper manager that detects a dead shell process and restarts it when an approved ADB path is available.
 
-## References
+Do not copy iTell's classes, binary, secrets or proprietary protocol. Implement only the public Android/AOSP behavior independently.
 
-- AOSP Android 17 manifest: https://android.googlesource.com/platform/frameworks/base/+/android17-release/core/res/AndroidManifest.xml
-- Android Telecom InCallController: https://android.googlesource.com/platform/packages/services/Telecomm/+/refs/heads/android15-qpr1-s3-release/src/com/android/server/telecom/InCallController.java
-- Shizuku UserService developer guide: https://github.com/RikkaApps/Shizuku-API/blob/master/README.md
-- Independent Android 17 implementation notes (used as architecture reference only): https://blog.sparktour.me/en/posts/2026/10/10/android-shizuku-cellular-sip-gateway/
+### Phase C — recovery after Wi-Fi/debugging changes
 
-## License boundary
+- Reuse Tether's existing TLS ADB pairing and stored RSA key.
+- Add an explicit opt-in setting for post-reboot recovery.
+- Test the Android Global ADB settings and local TCP 5555 behavior on the A54 before enabling any automatic port.
+- Do not expose TCP 5555 by default. Verify whether adbd binds to all network interfaces; if it does, show a clear security warning and provide a safer alternative.
+- Reconcile Telecom companion allowlist once per boot and after observed Telecom restart; avoid duplicate additions.
+- The user must be able to disable the recovery feature and restore previous ADB settings.
 
-Tether 1.3.3 remains the application base under its upstream license. The separate Voice SIP Agent implementation is GPL-2.0; this project uses only public Android/AOSP behavior and independently authored code/design notes, not its source files.
+### Phase D — audio path and quality
+
+Use the exact A54 iTell live-log profile as an experimental target:
+- VOICE_DOWNLINK AudioRecord, 16 kHz mono, verify the telephony device ID dynamically.
+- AudioTrack usage CALL_ASSISTANT with FLAG_CALL_REDIRECTION.
+- MODE_CALL_REDIRECT only as a guarded experiment; restore the prior mode after the call.
+- Do not copy iTell's call-volume or mic-mute changes without separate tests.
+- Compare Android MediaCodec Opus against Tether Concentus at matched sample rate, frame duration and bitrate.
+- Probe the optional native ALSA backend independently; the live log does not prove it was active.
+
+## Shizuku status
+
+Shizuku is not present in the inspected iTell APK and is not required for the primary SIMBridge design. It remains a possible fallback only if the independent ShellBinderProvider process cannot be kept alive on the A54. Do not add a Shizuku dependency unless device tests demonstrate a concrete need.
+
+## Acceptance
+
+- Wireless Debugging can be turned off after initial provisioning while SMS, contacts, call controls and two-way audio continue.
+- The helper recovers from process death and, if enabled, after reboot without requiring Wi-Fi.
+- Samsung Phone remains default and owns the in-call UI.
+- Two-way audio is at least as clear as iTell on the same A54/iPhone/carrier.
+- No permanent audio mode, microphone mute, call-volume or exposed ADB-port side effect remains after the call/session.
