@@ -102,6 +102,47 @@ c,n=re.subn(r'    /\*\* Telecom.*?private fun openCallScreen\(keypad: Boolean\) 
 if n!=1: raise SystemExit(f"call screen patch expected one block, found {n}")
 CALLS.write_text(c)
 
+# Keep the companion's ongoing notification non-intrusive: Samsung Phone owns the call UI.
+c=CALLS.read_text()
+old='''        val open = PendingIntent.getActivity(this, 1, Intent(this, CallActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        // The pop-up: the same screen, marked as opened by itself so it closes again once the call is bridged and the
+        // owner chose not to see it. The ongoing call notification (with its buttons) stays either way.
+        val popup = PendingIntent.getActivity(this, 5, Intent(this, CallActivity::class.java).putExtra("auto", true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val showScreen = runCatching { (application as TetherApp).hub.showsCallScreen() }.getOrDefault(true)
+        val callStyle = CallNotice.usesCallStyle(Build.VERSION.SDK_INT, fullScreen = showScreen)
+        try {
+            nm.notify(NOTIF_CALL, callNotification(info, open, popup.takeIf { showScreen }, callStyle))
+        } catch (e: RuntimeException) {
+            // Never let the notification end the app: its Bluetooth link and the call's audio go with it (issue #43).
+            Log.w(CallRegistry.TAG, "call notification refused: ${e.message}")
+            if (callStyle) runCatching { nm.notify(NOTIF_CALL, callNotification(info, open, popup.takeIf { showScreen }, false)) }
+        }'''
+new='''        val open = PendingIntent.getActivity(this, 1, Intent(this, app.tether.ui.MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        try {
+            nm.notify(NOTIF_CALL, callNotification(info, open, null, false))
+        } catch (e: RuntimeException) {
+            Log.w(CallRegistry.TAG, "companion call notification refused: " + e.message)
+        }'''
+c=once(c,old,new,"non-UI call notification")
+old_answer='''    /** Answer opens the call screen (over the lock screen too: showWhenLocked), as every phone app does. */
+    private fun answerAction(cid: String) = PendingIntent.getActivity(this, 3,
+        Intent(this, CallActivity::class.java).putExtra("action", "answer").putExtra("cid", cid)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)'''
+new_answer='''    /** Answer through Telecom without launching a replacement in-call screen. */
+    private fun answerAction(cid: String) = PendingIntent.getBroadcast(this, 3,
+        Intent(this, CallActionReceiver::class.java).putExtra("action", "answer").putExtra("cid", cid),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)'''
+c=once(c,old_answer,new_answer,"notification answer action")
+c=once(c,'''            "decline" -> CallRegistry.reject(cid)
+            "end" -> CallRegistry.end(cid)''',
+'''            "answer" -> CallRegistry.answer(cid)
+            "decline" -> CallRegistry.reject(cid)
+            "end" -> CallRegistry.end(cid)''',"notification answer receiver")
+CALLS.write_text(c)
+
 for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
     vt=ET.parse(values_file); vr=vt.getroot()
     app_name=vr.find("string[@name='app_name']")
