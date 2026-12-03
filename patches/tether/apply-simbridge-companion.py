@@ -11,6 +11,8 @@ ADB=ROOT/"android/app/src/main/java/app/tether/adb/Adb.kt"
 STRINGS=ROOT/"android/app/src/main/res/values/strings.xml"
 GRADLE=ROOT/"android/app/build.gradle.kts"
 CRYPTO=ROOT/"android/core/src/main/java/app/tether/core/Crypto.kt"
+PHONE_TEST=ROOT/"android/app/src/test/java/app/tether/screens/PhoneMainScreenTest.kt"
+VECTORS=ROOT/"protocol/vectors.json"
 
 def once(t,a,b,label):
     n=t.count(a)
@@ -165,6 +167,48 @@ pc=once(pc,'return t.startsWith("tether://pair?") || t.startsWith("tether:pair?"
                 t.startsWith("tether://pair?") || t.startsWith("tether:pair?") || t.startsWith("tether://pair/?")''',
 "legacy QR parser")
 CRYPTO.write_text(pc)
+
+# Keep the patched Android tests aligned with the non-dialer setup and SIMBridge identity.
+t=PHONE_TEST.read_text()
+old='''    @Test fun theDialerStepAsksForTheRoleAndSaysWhenItWasNotGiven() {
+        grantAllSetupPerms()
+        shadowOf(app.getSystemService(RoleManager::class.java)).addAvailableRole(RoleManager.ROLE_DIALER)
+        c.pause(); c.resume(); Screens.idle()
+        assertTrue(texts(a).toString(), has(a, s(R.string.ui_step_dialer_title)))
+        tap(a, s(R.string.ui_set_default))
+        val asked = shadowOf(a).nextStartedActivityForResult
+        assertNotNull("the role request opens", asked)
+        shadowOf(a).receiveResult(asked.intent, android.app.Activity.RESULT_CANCELED, null)
+        Screens.idle()
+        assertTrue(texts(a).toString(), has(a, s(R.string.dialer_role_not_granted)))
+    }
+
+    @Test fun withoutTheRoleOnThisPhoneItSaysSo() {
+        grantAllSetupPerms()
+        c.pause(); c.resume(); Screens.idle()
+        tap(a, s(R.string.ui_set_default))
+        assertTrue(texts(a).toString(), has(a, s(R.string.dialer_role_unavailable)))
+    }
+'''
+new='''    @Test fun setupNeverAsksToBecomeTheDefaultDialer() {
+        grantAllSetupPerms()
+        c.pause(); c.resume(); Screens.idle()
+        assertFalse(texts(a).toString(), has(a, s(R.string.ui_step_dialer_title)))
+        assertFalse(texts(a).toString(), has(a, s(R.string.ui_set_default)))
+    }
+'''
+t=once(t,old,new,"remove default dialer tests")
+t=once(t,'''        val rm = shadowOf(app.getSystemService(RoleManager::class.java))
+        rm.addAvailableRole(RoleManager.ROLE_DIALER)
+        rm.addHeldRole(RoleManager.ROLE_DIALER)
+''','',"remove dialer role setup from battery test")
+t=t.replace("import android.app.role.RoleManager\\n","")
+t=t.replace("Tether ","SIMBridge ")
+PHONE_TEST.write_text(t)
+
+v=VECTORS.read_text()
+v=once(v,"tether://pair?c=","simbridge://pair?c=","protocol vector QR scheme")
+VECTORS.write_text(v)
 
 assert "ROLE_DIALER" not in MAIN.read_text()
 assert "requestDialerRole" not in MAIN.read_text()
