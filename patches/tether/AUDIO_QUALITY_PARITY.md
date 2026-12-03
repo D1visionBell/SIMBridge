@@ -48,3 +48,26 @@ Do not compare calls made under different radio conditions or with different Blu
 ## Important constraint
 
 Do not copy iTell's proprietary implementation, keys, or protocol. Use it as a behavioral and quality reference, and implement an independently designed, documented transport/audio pipeline in SIMBridge.
+
+
+## Additional codec source comparison (Tether 1.3.3)
+
+The pinned source makes the current Tether baseline settings explicit:
+
+- Android uses the pure-Java Concentus Opus encoder/decoder.
+- Default encoder: 16 kHz, mono, 20 ms frames, VOIP application, 32 kbit/s constrained VBR, complexity 3, voice signal hint, wideband maximum bandwidth, DTX off, in-band FEC off.
+- iOS uses vendored native libopus. Its encoder defaults are also 16 kHz mono, 32 kbit/s, complexity 3, VOIP application, voice signal hint; the wrapper does not explicitly set all of the Android-side VBR/DTX/FEC/bandwidth controls.
+- Tether's Android source comments cite about 3.7 ms/frame for Concentus at complexity 3 on its benchmark device, versus about 5.2 ms at complexity 5. This is a source comment, not an A54 measurement.
+
+This gives us a concrete baseline, but not a proven reason for the user's perceived quality difference. The iTell log evidence establishes Opus at 16 kHz mono PCM16, but does not reveal its bitrate, complexity, frame duration or encoder implementation parameters. The exact iTell 1.7.52 APK is not currently present in the accessible project files; the saved static report refers to iTell 1.6.49, so it must not be presented as a verified 1.7.52 analysis.
+
+## Next controlled engineering comparisons
+
+1. Keep Tether's 16 kHz mono 20 ms baseline to isolate changes.
+2. Benchmark Concentus versus native libopus on the A54 at complexity 3, 5 and 7; record real-time factor, CPU load, thermal state, battery cost and frame deadline misses.
+3. Compare 20 ms against 10 ms only after BLE transport and scheduler capacity are measured; shorter frames can reduce packetization delay but increase overhead.
+4. Test bitrate bands (e.g. 24/32/40 kbit/s) under identical radio conditions and compare both talk directions. These are test points, not chosen defaults.
+5. Test adaptive jitter buffer and PLC behavior using measured arrival-time distributions. Tether's L2CAP reliable channel and GATT fallback must be measured separately.
+6. Only consider FEC/DTX changes after confirming actual packet-loss behavior; L2CAP reliability does not eliminate application queue drops or late-frame discards.
+
+No audio setting is changed solely from the current static evidence. The first implementation goal is to capture a repeatable A54 baseline and then tune against the user's iTell reference.
