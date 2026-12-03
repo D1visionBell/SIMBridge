@@ -49,9 +49,17 @@ for base in [ROOT/"Tether/Resources", ROOT/"TetherCore/Tests", ROOT/"TetherTests
             t=p.read_text()
         except UnicodeDecodeError:
             continue
-        t=t.replace("tether://pair","simbridge://pair").replace("tether://dial","simbridge://dial")
         if p.suffix==".strings":
-            t=t.replace("Tether","SIMBridge")
+            out=[]
+            for line in t.splitlines():
+                if " = " in line and line.rstrip().endswith(";"):
+                    left,right=line.split(" = ",1)
+                    right=right.replace("Tether","SIMBridge").replace("tether://pair","simbridge://pair").replace("tether://dial","simbridge://dial")
+                    line=left+" = "+right
+                out.append(line)
+            t="\n".join(out)+"\n"
+        else:
+            t=t.replace("tether://pair","simbridge://pair").replace("tether://dial","simbridge://dial")
         p.write_text(t)
 
 print("SIMBridge iOS identity and simbridge:// scheme applied; legacy tether:// links remain parseable.")
