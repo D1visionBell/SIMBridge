@@ -144,10 +144,13 @@ ADB.write_text(a)
 # Brand all Android app labels as SIMBridge.
 for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
     vt=ET.parse(values_file); vr=vt.getroot()
+    for node in vr.findall("string"):
+        if node.text:
+            node.text=node.text.replace("Tether","SIMBridge").replace("tether://pair","simbridge://pair")
     app_name=vr.find("string[@name='app_name']")
     if app_name is not None:
         app_name.text="SIMBridge"
-        ET.indent(vt,space="    ")
+    ET.indent(vt,space="    ")
         vt.write(values_file,encoding="utf-8",xml_declaration=True)
 
 # Keep the historic SIMBridge Android package identity.
