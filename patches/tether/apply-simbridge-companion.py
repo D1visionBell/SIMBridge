@@ -15,6 +15,8 @@ PHONE_TEST=ROOT/"android/app/src/test/java/app/tether/screens/PhoneMainScreenTes
 VECTORS=ROOT/"protocol/vectors.json"
 REPORT=ROOT/"android/core/src/main/java/app/tether/core/Report.kt"
 REPORT_TEST=ROOT/"android/core/src/test/java/app/tether/core/ReportTest.kt"
+SCREEN=ROOT/"android/app/src/main/java/app/tether/ui/Screen.kt"
+CALL_TEST=ROOT/"android/app/src/test/java/app/tether/screens/PhoneCallScreenTest.kt"
 
 def once(t,a,b,label):
     n=t.count(a)
@@ -225,6 +227,18 @@ rt=once(rt,'assertEquals("App: Tether 1.2.3 (1020399) · Android phone app", lin
         'assertEquals("App: SIMBridge 1.2.3 (1020399) · Android phone app", lines[1])',
         "problem report test identity")
 REPORT_TEST.write_text(rt)
+
+sc=SCREEN.read_text()
+sc=once(sc,'val header = "Tether \\u0024{versionName()} · \\u0024{Build.MANUFACTURER} \\u0024{Build.MODEL} · Android \\u0024{Build.VERSION.RELEASE} (SDK \\u0024{Build.VERSION.SDK_INT})"',
+        'val header = "SIMBridge \\u0024{versionName()} · \\u0024{Build.MANUFACTURER} \\u0024{Build.MODEL} · Android \\u0024{Build.VERSION.RELEASE} (SDK \\u0024{Build.VERSION.SDK_INT})"',
+        "link log app identity")
+SCREEN.write_text(sc)
+
+ct=CALL_TEST.read_text()
+ct=once(ct,'assertNotNull("rings over the lock screen", n.fullScreenIntent)',
+        'assertNull("companion must not take over the system call UI", n.fullScreenIntent)',
+        "non-UI companion notification test")
+CALL_TEST.write_text(ct)
 
 assert "ROLE_DIALER" not in MAIN.read_text()
 assert "requestDialerRole" not in MAIN.read_text()
