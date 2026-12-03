@@ -153,7 +153,7 @@ for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml")
     if app_name is not None:
         app_name.text="SIMBridge"
     ET.indent(vt,space="    ")
-        vt.write(values_file,encoding="utf-8",xml_declaration=True)
+    vt.write(values_file,encoding="utf-8",xml_declaration=True)
 
 # Keep the historic SIMBridge Android package identity.
 g=GRADLE.read_text()
