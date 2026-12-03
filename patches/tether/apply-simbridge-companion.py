@@ -13,6 +13,8 @@ GRADLE=ROOT/"android/app/build.gradle.kts"
 CRYPTO=ROOT/"android/core/src/main/java/app/tether/core/Crypto.kt"
 PHONE_TEST=ROOT/"android/app/src/test/java/app/tether/screens/PhoneMainScreenTest.kt"
 VECTORS=ROOT/"protocol/vectors.json"
+REPORT=ROOT/"android/core/src/main/java/app/tether/core/Report.kt"
+REPORT_TEST=ROOT/"android/core/src/test/java/app/tether/core/ReportTest.kt"
 
 def once(t,a,b,label):
     n=t.count(a)
@@ -212,6 +214,17 @@ PHONE_TEST.write_text(t)
 v=VECTORS.read_text()
 v=once(v,"tether://pair?c=","simbridge://pair?c=","protocol vector QR scheme")
 VECTORS.write_text(v)
+
+r=REPORT.read_text()
+r=once(r,'fun appLine(versionName: String, versionCode: Long, which: String) = "Tether $versionName ($versionCode) · $which"',
+       'fun appLine(versionName: String, versionCode: Long, which: String) = "SIMBridge $versionName ($versionCode) · $which"',
+       "problem report app identity")
+REPORT.write_text(r)
+rt=REPORT_TEST.read_text()
+rt=once(rt,'assertEquals("App: Tether 1.2.3 (1020399) · Android phone app", lines[1])',
+        'assertEquals("App: SIMBridge 1.2.3 (1020399) · Android phone app", lines[1])',
+        "problem report test identity")
+REPORT_TEST.write_text(rt)
 
 assert "ROLE_DIALER" not in MAIN.read_text()
 assert "requestDialerRole" not in MAIN.read_text()
