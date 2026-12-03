@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
+"""Apply an isolated, reproducible SIMBridge Call Companion overlay to pinned Tether 1.3.3."""
 from pathlib import Path
 import re, xml.etree.ElementTree as ET
+
 ROOT=Path(__file__).resolve().parents[2]/"upstream"/"tether"
 MANIFEST=ROOT/"android/app/src/main/AndroidManifest.xml"
 MAIN=ROOT/"android/app/src/main/java/app/tether/ui/MainActivity.kt"
 CALLS=ROOT/"android/app/src/main/java/app/tether/telecom/Calls.kt"
+ADB=ROOT/"android/app/src/main/java/app/tether/adb/Adb.kt"
 STRINGS=ROOT/"android/app/src/main/res/values/strings.xml"
 GRADLE=ROOT/"android/app/build.gradle.kts"
+
 def once(t,a,b,label):
     n=t.count(a)
-    if n!=1: raise SystemExit(f"{label}: expected 1 anchor, found {n}")
+    if n!=1: raise SystemExit(f"{label}: expected exactly one anchor, found {n}")
     return t.replace(a,b,1)
 
+# No system dialer role, no ACTION_DIAL entry point, no replacement in-call UI.
 m=MANIFEST.read_text()
 m=re.sub(r'<activity\s+android:name="\.ui\.DialerActivity"[^>]*>.*?</activity>',
          '<activity android:name=".ui.DialerActivity" android:exported="false" />',m,count=1,flags=re.S)
@@ -19,73 +24,27 @@ m=re.sub(r'\s*<service\s+android:name="\.telecom\.TetherScreeningService".*?</se
 m=re.sub(r'\s*<receiver\s+android:name="\.telecom\.MissedCallReceiver".*?</receiver>','',m,count=1,flags=re.S)
 m=re.sub(r'\s*<meta-data android:name="android.telecom.IN_CALL_SERVICE_UI"[^>]*/>','',m,count=1)
 m=once(m,'    <uses-permission android:name="android.permission.INTERNET" />',
-       '    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />\n    <uses-permission android:name="android.permission.INTERNET" />',"manifest permission")
-ET.fromstring(m); MANIFEST.write_text(m)
+       '    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />\n    <uses-permission android:name="android.permission.INTERNET" />',"CALL_COMPANION_APP permission")
+ET.fromstring(m)
+MANIFEST.write_text(m)
 
+# Remove the default-dialer onboarding step and its RoleManager request entirely.
 s=MAIN.read_text()
+s=once(s,'    private var dialerRequestMessage: Int? = null\n','',"dialer message state")
 s=once(s,'''            Step(R.drawable.ic_ui_call, getString(R.string.ui_step_dialer_title), getString(R.string.ui_step_dialer_body),
-                getString(R.string.ui_set_default), app.sims.isDialer()) { requestDialerRole() },''',
-'''            Step(R.drawable.ic_ui_call, getString(R.string.simbridge_companion_title), getString(R.string.simbridge_companion_body),
-                getString(R.string.simbridge_companion_action), isCallCompanion()) { requestCallCompanionRole() },''',"setup step")
+                getString(R.string.ui_set_default), app.sims.isDialer()) { requestDialerRole() },
+''','',"default dialer setup step")
 s=once(s,'''        if (next == 1 && !app.sims.isDialer()) dialerRequestMessage?.let {
             content.addView(text(getString(it), 12f, R.color.warn), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        }''',
-'''        if (next == 1 && !isCallCompanion()) callCompanionRequestMessage?.let {
-            content.addView(text(getString(it), 12f, R.color.warn), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        }''',"setup message")
+        }
+''','',"default dialer setup message")
 start=s.index('    // ------------------------------------------------------------------ default phone app')
 end=s.index('    private companion object {',start)
-replacement='''    // ------------------------------------------------------------------ Call Companion (never the default dialer)
-    private var callCompanionRequestMessage: Int? = null
-    private fun isCallCompanion(): Boolean = if (Build.VERSION.SDK_INT >= 29) {
-        runCatching { getSystemService(RoleManager::class.java)?.isRoleHeld(ROLE_CALL_COMPANION) == true }.getOrDefault(false)
-    } else false
-
-    @Suppress("DEPRECATION")
-    private fun requestCallCompanionRole() {
-        if (Build.VERSION.SDK_INT < 29) {
-            callCompanionRequestMessage = R.string.simbridge_companion_unavailable
-            render()
-            return
-        }
-        try {
-            val roles = getSystemService(RoleManager::class.java)
-            if (roles == null || !roles.isRoleAvailable(ROLE_CALL_COMPANION)) {
-                callCompanionRequestMessage = R.string.simbridge_companion_unavailable
-                render()
-                return
-            }
-            callCompanionRequestMessage = null
-            startActivityForResult(roles.createRequestRoleIntent(ROLE_CALL_COMPANION), REQUEST_CALL_COMPANION)
-        } catch (e: RuntimeException) {
-            Log.w("Tether", "Could not open Call Companion role request", e)
-            callCompanionRequestMessage = R.string.simbridge_companion_request_failed
-            render()
-        }
-    }
-
-    @Deprecated("The platform role request uses the Activity result API.")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_CALL_COMPANION) return
-        val held = isCallCompanion()
-        Log.i("Tether", "Call Companion result=" + resultCode + " held=" + held +
-            " sdk=" + Build.VERSION.SDK_INT + "; defaultDialer=" + app.sims.isDialer())
-        callCompanionRequestMessage = when {
-            held -> null
-            resultCode == Activity.RESULT_OK -> R.string.simbridge_companion_unconfirmed
-            else -> R.string.simbridge_companion_not_granted
-        }
-        render()
-        if (held) app.hub.refresh()
-    }
-
-'''
-s=s[:start]+replacement+s[end:]
-s=once(s,'        const val REQUEST_DIALER_ROLE = 2',
-       '        const val REQUEST_CALL_COMPANION = 3\n        const val ROLE_CALL_COMPANION = "android.app.role.CALL_COMPANION_APP"',"role constants")
+s=s[:start]+s[end:]
+s=once(s,'        const val REQUEST_DIALER_ROLE = 2\n','',"default dialer request constant")
 MAIN.write_text(s)
 
+# Telecom companion is a non-UI InCallService. Never open a second on-device call screen.
 c=CALLS.read_text()
 c=once(c,'''        // A call dialed on this phone itself (Tether's dial pad, Samsung's, a tel: link) opens the call screen at once,
         // as any phone app does: the notification's full-screen intent does that only while the phone is locked. Not
@@ -94,16 +53,14 @@ c=once(c,'''        // A call dialed on this phone itself (Tether's dial pad, Sa
         if (call.isOutgoing() && !CallScreen.isMmi(info.num) && !CallRegistry.isTestCall(this, info.cid) &&
             runCatching { (application as TetherApp).hub.callOnPhone() }.getOrDefault(true)) openCallScreen(false)''',
 '''        // SIMBridge is a Call Companion: Samsung Phone remains responsible for the on-device in-call UI.
-        // The companion forwards call state/actions to the paired iPhone and never opens a replacement call screen.''',"call UI")
-c=CALLS.read_text()
-c,n=re.subn(r'    /\*\* Telecom.*?private fun openCallScreen\(keypad: Boolean\) \{.*?\n    \}', 
-'''    /** Samsung Phone owns the in-call UI; this companion never replaces it. */
-    override fun onBringToForeground(showDialpad: Boolean) { }''', c, count=1, flags=re.S)
-if n!=1: raise SystemExit(f"call screen patch expected one block, found {n}")
-CALLS.write_text(c)
+        // The companion forwards call state/actions to the paired iPhone and never opens a replacement call screen.''',
+"outgoing call UI")
+# Anchor the exact Telecom foreground comment so no earlier CallRegistry method can be swallowed.
+pattern=r'    /\*\* Telecom\'s "show the call screen".*?    private fun openCallScreen\(keypad: Boolean\) \{.*?\n    \}'
+c,n=re.subn(pattern,'''    /** Samsung Phone owns the in-call UI; this companion never replaces it. */
+    override fun onBringToForeground(showDialpad: Boolean) { }''',c,count=1,flags=re.S)
+if n!=1: raise SystemExit(f"foreground UI patch expected one exact block, found {n}")
 
-# Keep the companion's ongoing notification non-intrusive: Samsung Phone owns the call UI.
-c=CALLS.read_text()
 old='''        val open = PendingIntent.getActivity(this, 1, Intent(this, CallActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         // The pop-up: the same screen, marked as opened by itself so it closes again once the call is bridged and the
@@ -126,7 +83,7 @@ new='''        val open = PendingIntent.getActivity(this, 1, Intent(this, app.te
         } catch (e: RuntimeException) {
             Log.w(CallRegistry.TAG, "companion call notification refused: " + e.message)
         }'''
-c=once(c,old,new,"non-UI call notification")
+c=once(c,old,new,"non-fullscreen call notification")
 old_answer='''    /** Answer opens the call screen (over the lock screen too: showWhenLocked), as every phone app does. */
     private fun answerAction(cid: String) = PendingIntent.getActivity(this, 3,
         Intent(this, CallActivity::class.java).putExtra("action", "answer").putExtra("cid", cid)
@@ -143,6 +100,45 @@ c=once(c,'''            "decline" -> CallRegistry.reject(cid)
             "end" -> CallRegistry.end(cid)''',"notification answer receiver")
 CALLS.write_text(c)
 
+# Grant the non-default-dialer companion app-op and Telecom allowlist once per boot.
+a=ADB.read_text()
+a=once(a,'''            sb.append(adb.shell("pm grant $pkg android.permission.WRITE_SECURE_SETTINGS 2>&1"))''',
+'''            sb.append(adb.shell("pm grant $pkg android.permission.WRITE_SECURE_SETTINGS 2>&1"))
+            sb.append(adb.shell("cmd appops set $pkg ACCESS_RESTRICTED_SETTINGS allow 2>&1"))
+            sb.append(allowCallCompanion(ctx, adb))''',"bootstrap companion setup")
+anchor='''        /** Scheduled texts on time: exact alarms ("Alarms & reminders", off by default from Android 14), through adb. */'''
+insert='''        /**
+         * iTell-style Call Companion provisioning: CALL_COMPANION_APP is declared in the manifest;
+         * shell grants MANAGE_ONGOING_CALLS app-op and adds the package to Telecom's companion allowlist.
+         * The Telecom command is applied once per boot to avoid duplicate entries.
+         */
+        fun allowCallCompanion(ctx: Context, adb: Adb = get(ctx)): String {
+            val pkg = ctx.packageName
+            return try {
+                val appOp = adb.shell("appops set $pkg MANAGE_ONGOING_CALLS allow 2>&1; echo __exit:$?")
+                if (!appOp.contains("__exit:0")) return "companion app-op failed: $appOp"
+                val bootId = File("/proc/sys/kernel/random/boot_id").readText().trim()
+                val prefs = ctx.getSharedPreferences("simbridge_companion", Context.MODE_PRIVATE)
+                if (prefs.getString("companion_boot_id", null) == bootId) {
+                    return "companion app-op ready; Telecom allowlist already applied this boot"
+                }
+                val telecom = adb.shell("cmd telecom add-or-remove-call-companion-app $pkg 1 2>&1; echo __exit:$?")
+                if (telecom.contains("__exit:0")) {
+                    prefs.edit().putString("companion_boot_id", bootId).apply()
+                    "companion app-op and Telecom allowlist ready"
+                } else {
+                    "Telecom companion allowlist failed: $telecom"
+                }
+            } catch (t: Throwable) {
+                "companion provisioning failed: ${t.message}"
+            }
+        }
+
+'''
+a=once(a,anchor,insert+anchor,"companion provisioner insertion")
+ADB.write_text(a)
+
+# Brand all Android app labels as SIMBridge.
 for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
     vt=ET.parse(values_file); vr=vt.getroot()
     app_name=vr.find("string[@name='app_name']")
@@ -151,26 +147,18 @@ for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml")
         ET.indent(vt,space="    ")
         vt.write(values_file,encoding="utf-8",xml_declaration=True)
 
-tree=ET.parse(STRINGS); root=tree.getroot()
-for k,v in {
-"simbridge_companion_title":"Connect call companion",
-"simbridge_companion_body":"Allow SIMBridge to relay call status and controls to your paired iPhone. Samsung Phone remains your default phone app and keeps its call screen.",
-"simbridge_companion_action":"Enable companion",
-"simbridge_companion_unavailable":"This Android version does not expose the Call Companion role.",
-"simbridge_companion_request_failed":"Android could not open the Call Companion permission screen.",
-"simbridge_companion_unconfirmed":"Android did not confirm the Call Companion role. Samsung Phone remains unchanged.",
-"simbridge_companion_not_granted":"Call Companion access was not enabled. Samsung Phone remains unchanged."
-}.items():
-    if root.find(f"string[@name='{k}']") is None: ET.SubElement(root,"string",{"name":k}).text=v
-ET.indent(tree,space="    "); tree.write(STRINGS,encoding="utf-8",xml_declaration=True)
-
+# Separate application identity prevents replacing upstream Tether on the test phone.
 g=GRADLE.read_text()
-if 'applicationIdSuffix += ".simbridge"' not in g:
-    marker='    buildTypes {'
-    if marker not in g: raise SystemExit("buildTypes block missing")
-    g=g.replace('        release {','        release {\n            applicationIdSuffix = ".simbridge"\n            versionNameSuffix = "-simbridge-companion"',1)
+if 'applicationIdSuffix = ".simbridge"' not in g:
+    marker='        release {'
+    if marker not in g: raise SystemExit("release build type missing")
+    g=g.replace(marker,marker+'\n            applicationIdSuffix = ".simbridge"\n            versionNameSuffix = "-simbridge-companion"',1)
 GRADLE.write_text(g)
+
 assert "ROLE_DIALER" not in MAIN.read_text()
+assert "requestDialerRole" not in MAIN.read_text()
 assert "IN_CALL_SERVICE_UI" not in MANIFEST.read_text()
 assert "android.permission.CALL_COMPANION_APP" in MANIFEST.read_text()
-print("SIMBridge Call Companion patch applied and static checks passed.")
+assert "MANAGE_ONGOING_CALLS allow" in ADB.read_text()
+assert "cmd telecom add-or-remove-call-companion-app" in ADB.read_text()
+print("SIMBridge Call Companion patch applied: no default-dialer request, non-UI InCallService, boot-scoped Telecom provisioning.")
