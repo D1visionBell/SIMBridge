@@ -1,73 +1,53 @@
-# Audio quality parity gate: iTell vs Tether
+# SIMBridge audio quality parity plan
 
-The owner has directly tested both apps and reports that iTell call quality is better than Tether. Treat this as a first-class product requirement: SIMBridge must not inherit Tether's audio settings or claim parity merely because its audio path works.
+User's direct A/B testing establishes that iTell call quality is better than the current Tether baseline. This is a first-class acceptance requirement: SIMBridge must reach or exceed iTell's perceived quality in both directions, not merely establish call signaling.
 
-## Current Tether 1.3.3 source observations
+## iTell 1.7.52: exact APK findings
 
-- The app/helper bridge transports PCM frames between the Android app and a Shell-UID helper over a loopback TCP socket.
-- The bridge sends raw PCM uplink frames to the helper and receives raw PCM downlink frames.
-- The app-side receive thread is explicitly raised to `THREAD_PRIORITY_URGENT_AUDIO`; the source comments report a substantial Opus encode timing improvement when the thread runs at audio priority.
-- The start protocol exposes sample rate, capture method, inject method, and inject buffer duration (`injectMs`).
-- The helper is launched through `adb shell app_process`; the source documents that it remains in adbd's cgroup and can die when adbd stops. On this A54 workflow that is a reliability risk separate from audio fidelity.
-- The A54 device notes document real-call Samsung-specific behavior, including the TX key and fallback capture/injection choices. These observations are device-specific and must not be generalized to all Android phones.
+The exact APK was recovered from the project Library and inspected. Android uses MediaCodec with MIME audio/opus for both encoder and decoder. The encoder creates an Opus format at 16 kHz, mono, and accepts a bitrate supplied dynamically by the selected audio configuration; it sets max-input-size=2560. The decoder configures OpusHead/csd buffers and reports its output sample rate.
 
-## Requirement
+The APK contains audio_order, audio_recipes, audioProfile and "audio method chosen by" strings, indicating device/audio configuration is selected dynamically. The exact bitrate, frame duration, encoder complexity, FEC and DTX settings are not recoverable from the current static evidence. The UI label "koala" is not present as a static string; it may be a server-supplied profile label, but that is not proven.
 
-Before using Tether's audio implementation as the SIMBridge default, run a controlled side-by-side comparison against iTell 1.7.52 on the same A54, SIM, network conditions, iPhone, and remote test endpoint. Keep the existing iTell reference APK unmodified.
+The APK also contains libitellpcm.so for arm64 and armeabi-v7a. Static strings show a native ALSA/mixer backend that can probe/serve PCM devices such as /dev/snd/pcmC%dD%d%c, inspect /proc/asound, and address mixer controls including Incall_Music Audio Mixer MultiMedia%d and MultiMedia%d Mixer VOC_REC_UL. This is an available backend; the live-call log below does not prove that it was active during that call.
 
-## Measurement protocol
+## iTell live-call evidence from the saved A54 log
 
-For at least three incoming and three outgoing calls per app, record:
+The saved live-call log (2026-11-28; the log itself does not identify the exact app version) records:
+- A shell-UID process (uid=2000) named BridgeShellTap.
+- tap open: k7 rate=16000 rec=16000Hz src=3 dev=18 trackDev=18.
+- Android audio source 3, which is VOICE_DOWNLINK, at 16 kHz mono.
+- An AudioTrack with usage USAGE_CALL_ASSISTANT, content type speech and FLAG_CALL_REDIRECTION, also 16 kHz mono.
+- Audio mode changed from 2 to 5 during the bridge and restored at close. Mode 5 is MODE_CALL_REDIRECT on supported Android versions.
+- The bridge temporarily changed call-volume/microphone state and restored it at close. SIMBridge must not copy those side effects without a controlled test.
+- Audio buffering was typically 40–80 ms. After initial startup, later 5-second windows showed zero dropped/silent frames and queue depth generally 1–5. The first window had transient drops/silence.
+- The Samsung audio policy exposed telephony TX/RX and call-recording PCM paths; the log shows incall_music and callrec_in routes.
 
-1. Subjective ratings from both ends separately: voice naturalness, clarity, loudness, noise, echo, clipping, robotic artifacts, and interruptions.
-2. Round-trip latency (clap/tone loop or timestamped test phrase), separately from one-way audio delay where measurable.
-3. Packet/frame statistics: Opus bitrate, frame duration, sequence gaps, late frames, retransmissions if applicable, BLE connection interval/PHY, jitter-buffer target/occupancy, PLC/concealment, underruns, and queue depth.
-4. Android audio path: capture source, injection path, sample rate, channel count, AudioRecord/AudioTrack buffer sizes, audio thread priorities, and actual device routing.
-5. Call stability: time to first audio, stalls longer than 100 ms, helper restarts, audio loss after screen lock, Wi-Fi off, and Bluetooth interference.
+This is the most useful known A54 reference. It is not proof that the native ALSA backend was active, nor proof that every iTell 1.7.52 device uses the same profile.
 
-Do not compare calls made under different radio conditions or with different Bluetooth PAN/Wi-Fi routing.
+## Tether 1.3.3 baseline differences
 
-## Tuning order
+Pinned Tether source currently uses:
+- Android Concentus Opus at 16 kHz mono, 20 ms frames, VOIP application, 32 kbit/s constrained VBR, complexity 3, voice signal hint, DTX off and in-band FEC off.
+- iOS native libopus at 16 kHz mono and 32 kbit/s, complexity 3; some Android-side controls are not explicitly set in the iOS wrapper.
+- A telephony_tx AudioTrack path with USAGE_MEDIA; the iTell live log instead shows USAGE_CALL_ASSISTANT and FLAG_CALL_REDIRECTION.
+- Android's platform call-interception APIs and voice-downlink fallbacks. Samsung-specific comments in Tether warn that some redirect-mode combinations previously silenced downlink on A54/A73.
 
-1. Confirm the Android capture and injection paths carry the correct voice in both directions during real PSTN calls.
-2. Confirm PCM sample rate, channel count, frame boundaries, timestamps, and Opus encoder/decoder settings agree end-to-end.
-3. Measure BLE throughput and scheduling under simultaneous bidirectional audio. Do not assume a higher nominal PHY guarantees better audio.
-4. Tune jitter buffering adaptively from measured arrival jitter; avoid a large fixed buffer that makes conversation feel delayed.
-5. Tune Opus bitrate, complexity, packet duration, DTX/FEC only after transport loss and CPU headroom are measured.
-6. Verify audio focus, routing, echo cancellation, noise suppression, gain, clipping, and microphone path independently on each endpoint.
-7. Re-run the same blind A/B call protocol after each change.
+These differences are concrete A/B candidates. Do not blindly switch the Samsung default: test the full capture/injection/mode combination because individual attributes can interact with Samsung's audio policy.
 
-## Acceptance gate
+## Implementation and measurement sequence
 
-- SIMBridge must be no worse than iTell in intelligibility, naturalness, echo, clipping, interruptions, and conversational delay in the controlled test.
-- No single aggregate MOS-like score may hide a serious failure in one direction.
-- Both ends must be evaluated: good sound on the iPhone does not prove good sound on the remote caller's phone.
-- A successful codec counter or active audio indicator is not evidence of audible two-way voice.
-- Keep a copy of the exact app versions, build commits, settings, and diagnostic logs for each run.
+1. Preserve the current Tether profile as a control.
+2. Add a separate experimental A54 profile matching the observed iTell route: VOICE_DOWNLINK capture at 16 kHz mono; CALL_ASSISTANT AudioTrack with FLAG_CALL_REDIRECTION; controlled MODE_CALL_REDIRECT entry/restore. Verify the correct telephony device ID rather than hard-coding 18.
+3. Add a second capture/injection candidate using the native ALSA probe only if the Android AudioRecord/AudioTrack path is still inferior. Never copy iTell's binary or proprietary code; implement independently.
+4. A/B Android Opus MediaCodec versus Concentus at identical sample rate, frame duration and bitrate. Record the actual encoder output format; bitrate is currently unknown on iTell.
+5. Compare bitrate test points (24/32/40 kbit/s) and frame duration (10/20 ms) only after confirming the packet cadence and BLE transport capacity. These are experiments, not defaults.
+6. Measure both directions: intelligibility, naturalness, clipping, echo, background noise, latency, jitter, underruns, dropped frames, PLC, queue depth, CPU, temperature and battery.
+7. Test incoming and outgoing carrier calls, both SIM slots, Wi-Fi off, screen locked, and Bluetooth/CarPlay coexistence.
 
-## Important constraint
+## Release acceptance
 
-Do not copy iTell's proprietary implementation, keys, or protocol. Use it as a behavioral and quality reference, and implement an independently designed, documented transport/audio pipeline in SIMBridge.
-
-
-## Additional codec source comparison (Tether 1.3.3)
-
-The pinned source makes the current Tether baseline settings explicit:
-
-- Android uses the pure-Java Concentus Opus encoder/decoder.
-- Default encoder: 16 kHz, mono, 20 ms frames, VOIP application, 32 kbit/s constrained VBR, complexity 3, voice signal hint, wideband maximum bandwidth, DTX off, in-band FEC off.
-- iOS uses vendored native libopus. Its encoder defaults are also 16 kHz mono, 32 kbit/s, complexity 3, VOIP application, voice signal hint; the wrapper does not explicitly set all of the Android-side VBR/DTX/FEC/bandwidth controls.
-- Tether's Android source comments cite about 3.7 ms/frame for Concentus at complexity 3 on its benchmark device, versus about 5.2 ms at complexity 5. This is a source comment, not an A54 measurement.
-
-This gives us a concrete baseline, but not a proven reason for the user's perceived quality difference. The iTell log evidence establishes Opus at 16 kHz mono PCM16, but does not reveal its bitrate, complexity, frame duration or encoder implementation parameters. The exact iTell 1.7.52 APK is not currently present in the accessible project files; the saved static report refers to iTell 1.6.49, so it must not be presented as a verified 1.7.52 analysis.
-
-## Next controlled engineering comparisons
-
-1. Keep Tether's 16 kHz mono 20 ms baseline to isolate changes.
-2. Benchmark Concentus versus native libopus on the A54 at complexity 3, 5 and 7; record real-time factor, CPU load, thermal state, battery cost and frame deadline misses.
-3. Compare 20 ms against 10 ms only after BLE transport and scheduler capacity are measured; shorter frames can reduce packetization delay but increase overhead.
-4. Test bitrate bands (e.g. 24/32/40 kbit/s) under identical radio conditions and compare both talk directions. These are test points, not chosen defaults.
-5. Test adaptive jitter buffer and PLC behavior using measured arrival-time distributions. Tether's L2CAP reliable channel and GATT fallback must be measured separately.
-6. Only consider FEC/DTX changes after confirming actual packet-loss behavior; L2CAP reliability does not eliminate application queue drops or late-frame discards.
-
-No audio setting is changed solely from the current static evidence. The first implementation goal is to capture a repeatable A54 baseline and then tune against the user's iTell reference.
+- User-perceived quality at least equal to iTell on the same A54/iPhone/carrier and test call.
+- Two-way audio remains continuous for at least 10 minutes with Wi-Fi off.
+- No persistent audio route, call-volume or microphone-mute side effects after hang-up or process death.
+- Samsung Phone remains default; no default-dialer role is requested.
+- Audio statistics and error reporting are available without recording or retaining call content.
