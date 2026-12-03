@@ -96,7 +96,7 @@ c=once(c,'''        // A call dialed on this phone itself (Tether's dial pad, Sa
 '''        // SIMBridge is a Call Companion: Samsung Phone remains responsible for the on-device in-call UI.
         // The companion forwards call state/actions to the paired iPhone and never opens a replacement call screen.''',"call UI")
 c=CALLS.read_text()
-c,n=re.subn(r'    /\\*\\* Telecom.*?private fun openCallScreen\\(keypad: Boolean\\) \\{.*?\\n    \\}', 
+c,n=re.subn(r'    /\*\* Telecom.*?private fun openCallScreen\(keypad: Boolean\) \{.*?\n    \}', 
 '''    /** Samsung Phone owns the in-call UI; this companion never replaces it. */
     override fun onBringToForeground(showDialpad: Boolean) { }''', c, count=1, flags=re.S)
 if n!=1: raise SystemExit(f"call screen patch expected one block, found {n}")
