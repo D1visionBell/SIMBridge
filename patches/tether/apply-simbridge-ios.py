@@ -3,6 +3,8 @@
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]/"upstream"/"tether"/"ios"
+REPORT=ROOT/"Tether/App/ProblemReportBuilder.swift"
+LINKVIEWS=ROOT/"Tether/Views/LinkViews.swift"
 
 def once(text, old, new, label):
     n=text.count(old)
@@ -37,6 +39,14 @@ q=once(q,'return t.hasPrefix("tether://pair?") || t.hasPrefix("tether:pair?") ||
 "legacy pairing link parser")
 q=q.replace("`tether://pair", "`simbridge://pair")
 pair.write_text(q)
+
+# Brand the iPhone diagnostic report and the few direct SwiftUI audio warnings.
+r=REPORT.read_text()
+r=once(r,'return "Cellular \\(v) (\\(b)) · iPhone app"','return "SIMBridge \\(v) (\\(b)) · iPhone app"',"iOS report app identity")
+REPORT.write_text(r)
+l=LINKVIEWS.read_text()
+l=l.replace("This Android phone\'s software gives Tether no call audio","This Android phone\'s software gives SIMBridge no call audio")
+LINKVIEWS.write_text(l)
 
 # Update visible localized scheme examples and test fixtures. Keep typed tether1: codes unchanged.
 for base in [ROOT/"Tether/Resources", ROOT/"TetherCore/Tests", ROOT/"TetherTests", ROOT/"TetherUITests"]:
