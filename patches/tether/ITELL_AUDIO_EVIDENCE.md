@@ -1,45 +1,29 @@
-# iTell audio evidence from the saved A54 live-test log
+# iTell audio evidence
 
-Source material in the user's Library:
-- `itell-live-test.txt` (2026-11-28)
-- `ITELL_APK_ANALYSIS_AND_PROBE_FA.md` (static APK + live-call analysis, 2026-11-28)
+This file supersedes the earlier note that the exact iTell 1.7.52 APK was unavailable. The exact APK has now been recovered from the project Library and inspected. Full static findings are in ITELL_1_7_52_REVERSE_ENGINEERING.md.
 
-This note records only what those artifacts support. It does not claim a complete reverse engineering of iTell.
+## Exact iTell 1.7.52 APK
 
-## Observed codec configuration
+- Android Opus encoder/decoder use MediaCodec with MIME audio/opus.
+- Encoder format is created at 16 kHz, mono; bitrate is supplied dynamically by the audio configuration, and max-input-size is 2,560 bytes.
+- The APK contains a native libitellpcm.so backend for ALSA PCM/mixer probing and streaming. Static evidence does not prove that this backend was active during the saved A54 call.
+- The APK uses a shell-UID process named itell_shell and a protected ShellBinderProvider/IShellTap Binder bridge.
+- It exposes ensureCompanion and adbKeep operations. The companion setup uses MANAGE_ONGOING_CALLS app-op plus Telecom's companion-app allowlist, guarded by boot_id.
+- Its user-facing strings describe one-time Wireless Debugging setup, the ability to turn debugging off after setup, and optional ADB recovery after reboot including TCP port 5555. The latter must remain opt-in in SIMBridge due security implications.
 
-The Android media codec log shows:
-- MIME: `audio/opus`
-- Sample rate: `16000` Hz
-- Channel count: `1` (mono)
-- PCM output encoding: `2` (PCM 16-bit)
+## Saved A54 live-call test (2026-11-28; app version not recorded in the log)
 
-The saved APK-analysis report also identifies `libitellpcm.so`, Opus references, AudioRecord/AudioTrack, and telephony RX/TX audio-device constants. This indicates native/PCM audio handling and system telephony audio paths are present, but does not establish every internal stage or exact audio settings.
+Observed values:
+- Shell process UID 2000, process name BridgeShellTap.
+- Capture source 3 (VOICE_DOWNLINK), 16 kHz mono, routed device ID 18.
+- AudioTrack usage USAGE_CALL_ASSISTANT, content speech, FLAG_CALL_REDIRECTION, 16 kHz mono.
+- Audio mode 2 -> 5 during the bridge and restored at close; mode 5 is MODE_CALL_REDIRECT on supported versions.
+- Typical track buffer 40–80 ms.
+- After startup, later 5-second windows showed zero dropped/silent frames and queue depth generally 1–5.
+- Samsung policy logs exposed incall_music/telephony TX-RX and callrec_in routes.
 
-## Real-call log evidence
+The saved live log is not version-stamped, so these runtime settings must not be attributed specifically to 1.7.52. It does provide a strong A54 reference for controlled A/B testing.
 
-The saved report extracts two incoming iTell calls answered from the iPhone:
-- Call A: about 21 seconds; 1,015 audio units sent to iPhone, 1,030 received from iPhone; iPhone microphone peak 919; errors 0.
-- Call B: about 31 seconds; 1,518 sent to iPhone, 1,527 received from iPhone; iPhone microphone peak 9,291; errors 0.
+## Quality target
 
-The report notes Wi-Fi was reported off for these calls and Bluetooth/GATT activity was present. The logs support successful bidirectional audio during those two incoming calls, but they do not prove the exact BLE characteristic carrying every audio byte. Outgoing iTell calls were not covered by that capture.
-
-## What remains unknown
-
-The current artifacts do not conclusively reveal:
-- Opus target bitrate, complexity, packet duration, FEC, DTX, or loss settings.
-- Exact audio packet framing and fragmentation over GATT.
-- Whether iTell uses notifications, indications, writes-with-response, or a mixture for each audio direction.
-- Actual one-way latency, jitter-buffer policy, packet-loss concealment rate, and underrun counts.
-- Echo cancellation, noise suppression, automatic gain control, and acoustic routing configuration.
-- Whether the tested iTell 1.7.52 uses exactly the same codec configuration as the earlier captured 1.6.49 APK/log set.
-
-## SIMBridge engineering decision
-
-Use 16 kHz mono Opus as a measured compatibility point for the first controlled A/B experiment, not as a final hard-coded choice. Add runtime diagnostics for:
-- negotiated Opus sample rate, channels, bitrate, frame duration and encoder controls;
-- GATT MTU, connection interval, PHY, payload size, fragmentation and queue delay;
-- send/receive sequence gaps, late frames, jitter-buffer occupancy, concealment and underruns;
-- Android capture/injection path and actual audio route.
-
-Do not optimize only for the Android-to-iPhone direction. Compare both directions and both listeners' perceived quality. The owner's direct A/B experience currently favors iTell over Tether, so Tether's audio pipeline is not accepted as the quality baseline.
+The user directly tested iTell and Tether and found iTell's perceived call quality better. SIMBridge's target is at least equal to iTell in both directions. The first comparison should isolate audio route/attributes (VOICE_DOWNLINK, CALL_ASSISTANT, CALL_REDIRECTION, MODE_CALL_REDIRECT) before changing codec settings. Compare MediaCodec Opus with Tether's Concentus at identical sample rate, frame duration and bitrate. The exact iTell bitrate and frame duration remain unknown.
