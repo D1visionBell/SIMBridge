@@ -49,9 +49,9 @@ jobs:
         working-directory: upstream/tether/android
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --console=plain \\
-            :core:jacocoDebugReport :helper:jacocoDebugReport :app:jacocoDebugReport :client:jacocoDebugReport \\
-            :app:lintRelease :client:lintRelease \\
+          ./gradlew --no-daemon --console=plain \
+            :core:jacocoDebugReport :helper:jacocoDebugReport :app:jacocoDebugReport :client:jacocoDebugReport \
+            :app:lintRelease :client:lintRelease \
             :app:assembleRelease :client:assembleRelease
       - name: Upload baseline APKs
         uses: actions/upload-artifact@v4
@@ -87,8 +87,8 @@ jobs:
       - name: Build iOS app unsigned
         working-directory: upstream/tether/ios
         run: |
-          xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Release \\
-            -destination 'generic/platform=iOS' -derivedDataPath build-release \\
+          xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-release \
             -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet
       - name: Package unsigned IPA
         run: |
