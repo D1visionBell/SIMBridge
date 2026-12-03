@@ -92,15 +92,23 @@ jobs:
         working-directory: upstream/tether/android
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --console=plain :app:lintRelease :app:assembleRelease
+          ./gradlew --no-daemon --console=plain \
+            :core:jacocoDebugReport :helper:jacocoDebugReport :app:jacocoDebugReport \
+            :app:lintRelease :app:assembleRelease
       - name: Verify companion APK identity and role metadata
         run: |
           APK=$(find upstream/tether/android/app/build/outputs/apk/release -name '*.apk' | head -n 1)
           test -n "$APK"
           echo "Companion APK: $APK"
           sha256sum "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='app.tether.android.simbridge'"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E 'CALL_COMPANION_APP|IN_CALL_SERVICE_UI|ACTION_DIAL' || true
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.simbridge.gateway'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/simbridge-manifest.txt
+          grep -q 'android.permission.CALL_COMPANION_APP' /tmp/simbridge-manifest.txt
+          grep -q 'android.permission.BIND_INCALL_SERVICE' /tmp/simbridge-manifest.txt
+          if grep -E 'android.intent.action.DIAL|android.telecom.IN_CALL_SERVICE_UI|android.telecom.IN_CALL_SERVICE_CAR_MODE_UI' /tmp/simbridge-manifest.txt; then
+            echo 'Unexpected default-dialer or in-call UI declaration in SIMBridge manifest'
+            exit 1
+          fi
       - name: Upload SIMBridge companion experiment
         uses: actions/upload-artifact@v4
         with:
