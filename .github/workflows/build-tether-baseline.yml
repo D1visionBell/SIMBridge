@@ -111,6 +111,138 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+  ios-simbridge:
+    name: SIMBridge iOS CallKit and BLE experiment IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout SIMBridge migration branch
+        uses: actions/checkout@v4
+      - name: Checkout pinned Tether source
+        uses: actions/checkout@v4
+        with:
+          repository: amirwmr/tether
+          ref: v1.3.3
+          path: upstream/tether
+      - name: Apply SIMBridge iOS branding overlay
+        run: python3 patches/tether/apply-simbridge-ios.py
+      - name: Build shared Swift package
+        working-directory: upstream/tether/ios/TetherCore
+        run: swift build -c release
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd upstream/tether/ios
+          xcodegen generate --quiet
+      - name: Build SIMBridge iOS app unsigned
+        working-directory: upstream/tether/ios
+        run: |
+          xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-simbridge \
+            -skipMacroValidation CODE_SIGNING_ALLOWED=NO \
+            TETHER_BUNDLE_ID=com.simbridge.ios TETHER_DISPLAY_NAME=SIMBridge \
+            TETHER_ENTITLEMENTS= TETHER_COMM_NOTIFICATIONS=NO build -quiet
+      - name: Package and verify SIMBridge IPA
+        run: |
+          set -euo pipefail
+          APP=$(find upstream/tether/ios/build-simbridge/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep '^com.simbridge.ios    name: iOS baseline unsigned IPA and Swift package
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout SIMBridge migration branch
+        uses: actions/checkout@v4
+      - name: Checkout pinned Tether source
+        uses: actions/checkout@v4
+        with:
+          repository: amirwmr/tether
+          ref: v1.3.3
+          path: upstream/tether
+      - name: Build shared Swift package
+        working-directory: upstream/tether/ios/TetherCore
+        run: swift build -c release
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd upstream/tether/ios
+          xcodegen generate --quiet
+      - name: Build iOS app unsigned
+        working-directory: upstream/tether/ios
+        run: |
+          xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-release \
+            -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP=$(find upstream/tether/ios/build-release/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$APP"
+          mkdir -p /tmp/simbridge-ipa/Payload
+          cp -R "$APP" /tmp/simbridge-ipa/Payload/
+          (cd /tmp/simbridge-ipa && zip -qry "$GITHUB_WORKSPACE/Tether-1.3.3-unsigned.ipa" Payload)
+      - name: Upload baseline IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: tether-1.3.3-ios-baseline
+          path: Tether-1.3.3-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" | grep '^SIMBridge    name: iOS baseline unsigned IPA and Swift package
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout SIMBridge migration branch
+        uses: actions/checkout@v4
+      - name: Checkout pinned Tether source
+        uses: actions/checkout@v4
+        with:
+          repository: amirwmr/tether
+          ref: v1.3.3
+          path: upstream/tether
+      - name: Build shared Swift package
+        working-directory: upstream/tether/ios/TetherCore
+        run: swift build -c release
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd upstream/tether/ios
+          xcodegen generate --quiet
+      - name: Build iOS app unsigned
+        working-directory: upstream/tether/ios
+        run: |
+          xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-release \
+            -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP=$(find upstream/tether/ios/build-release/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$APP"
+          mkdir -p /tmp/simbridge-ipa/Payload
+          cp -R "$APP" /tmp/simbridge-ipa/Payload/
+          (cd /tmp/simbridge-ipa && zip -qry "$GITHUB_WORKSPACE/Tether-1.3.3-unsigned.ipa" Payload)
+      - name: Upload baseline IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: tether-1.3.3-ios-baseline
+          path: Tether-1.3.3-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+          mkdir -p /tmp/simbridge-ios/Payload
+          cp -R "$APP" /tmp/simbridge-ios/Payload/
+          (cd /tmp/simbridge-ios && zip -qry "$GITHUB_WORKSPACE/SIMBridge-Tether-1.3.3-unsigned.ipa" Payload)
+      - name: Upload SIMBridge iOS experiment
+        uses: actions/upload-artifact@v4
+        with:
+          name: simbridge-tether-1.3.3-ios-experiment
+          path: SIMBridge-Tether-1.3.3-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
   ios:
     name: iOS baseline unsigned IPA and Swift package
     runs-on: macos-15
