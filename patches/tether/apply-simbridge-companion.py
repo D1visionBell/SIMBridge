@@ -102,6 +102,14 @@ c,n=re.subn(r'    /\*\* Telecom.*?private fun openCallScreen\(keypad: Boolean\) 
 if n!=1: raise SystemExit(f"call screen patch expected one block, found {n}")
 CALLS.write_text(c)
 
+for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
+    vt=ET.parse(values_file); vr=vt.getroot()
+    app_name=vr.find("string[@name='app_name']")
+    if app_name is not None:
+        app_name.text="SIMBridge"
+        ET.indent(vt,space="    ")
+        vt.write(values_file,encoding="utf-8",xml_declaration=True)
+
 tree=ET.parse(STRINGS); root=tree.getroot()
 for k,v in {
 "simbridge_companion_title":"Connect call companion",
