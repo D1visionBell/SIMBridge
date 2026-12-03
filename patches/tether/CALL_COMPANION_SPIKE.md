@@ -1,61 +1,52 @@
-# Android Call Companion migration spike — API-verified model
+# Android Call Companion migration spike — verified against iTell 1.7.52
 
-Status: Android API model verified from current AOSP / Android documentation; Galaxy A54 runtime binding remains unverified.
+Status: iTell 1.7.52 static APK analysis completed; SIMBridge's build-time patch now implements the same non-default-dialer Telecom provisioning pattern. Galaxy A54 runtime binding remains unverified.
 
-## Correct Android role model
+## Correct Android model
 
-Android's current InCallService documentation explicitly describes a Call Companion role and directs apps to request the role name `android.app.role.CALL_COMPANION_APP`. The current public RoleManager reference does not expose a named Java constant for this role in all SDK revisions, so the experiment uses the documented role-name string with `RoleManager.isRoleAvailable()`, `createRequestRoleIntent()`, and `isRoleHeld()`.
+`CALL_COMPANION_APP` is a normal manifest permission, not a RoleManager role. Do not request `RoleManager.ROLE_DIALER`, and do not invent or request a `ROLE_CALL_COMPANION_APP` constant.
 
-Manifest requirements:
-- Declare `android.permission.CALL_COMPANION_APP` (normal permission).
-- Keep an exported `InCallService` protected by `android.permission.BIND_INCALL_SERVICE`.
-- Do NOT declare `android.telecom.IN_CALL_SERVICE_UI`.
-- Do NOT declare `android.telecom.IN_CALL_SERVICE_CAR_MODE_UI`.
+The verified iTell 1.7.52 manifest:
+- Declares `android.permission.CALL_COMPANION_APP`.
+- Declares an `InCallService` (`CompanionCalls`) protected by `android.permission.BIND_INCALL_SERVICE`.
+- Does not declare `android.telecom.IN_CALL_SERVICE_UI`.
+- Does not expose an ACTION_DIAL activity or request the default-dialer role.
+- Declares a shell-facing `ContentProvider` protected by `INTERACT_ACROSS_USERS_FULL`.
 
-The separate wearable-companion path documented by Android uses `MANAGE_ONGOING_CALLS` plus a `CompanionDeviceManager` association. That is an alternate route for wearable integrations, not the role-request flow being tested here. Do not assume the existing iPhone BLE pairing is a CompanionDeviceManager association.
+Its shell-side `ensureCompanion(package, true)` method:
+1. Reads `/proc/sys/kernel/random/boot_id` and avoids duplicate registration during the same boot.
+2. Runs `appops set <package> MANAGE_ONGOING_CALLS allow`.
+3. Runs `cmd telecom add-or-remove-call-companion-app <package> 1`.
 
-Official references:
-- https://developer.android.com/reference/android/telecom/InCallService (section “Becoming a Call Companion App”)
-- https://developer.android.com/reference/android/app/role/RoleManager
-- https://developer.android.com/reference/android/Manifest.permission#CALL_COMPANION_APP
-- https://developer.android.com/reference/android/telecom/TelecomManager#hasManageOngoingCallsPermission()
+SIMBridge's independent patch follows this documented behavior in Tether's existing ADB bootstrap. It does not copy iTell code.
 
-## Tether 1.3.3 incompatibilities
+## SIMBridge 1.3.3 overlay
 
-The upstream Android app currently:
-- Requests `RoleManager.ROLE_DIALER` in `ui/MainActivity.kt`.
-- Declares ACTION_DIAL / tel intent filters for `DialerActivity`.
-- Marks `TetherInCallService` with `android.telecom.IN_CALL_SERVICE_UI=true`, replacing the system in-call UI.
-- Declares default-dialer call screening and missed-call integration.
-- Opens its own on-device call screen for calls placed from the handset.
+`patches/tether/apply-simbridge-companion.py`:
+- Declares `CALL_COMPANION_APP`.
+- Removes the system ACTION_DIAL/tel entry point and default-dialer onboarding.
+- Removes `IN_CALL_SERVICE_UI`, call-screen takeover, screening service and default-dialer-only missed-call receiver.
+- Keeps `TetherInCallService` as a non-UI companion and retains internal app screens.
+- Applies the MANAGE_ONGOING_CALLS app-op and Telecom companion allowlist once per boot from the existing shell ADB bootstrap.
+- Gives the APK a distinct package suffix `.simbridge` and app label SIMBridge.
+- Leaves the upstream baseline build unchanged.
 
-These conflict with SIMBridge's requirement that Samsung Phone remains default and owns the on-device call UI.
+The companion allowlist command is a hidden Telecom shell command rather than a stable public SDK API. It must be feature-tested on the A54. The app-op is repeated idempotently; the Telecom allowlist is guarded by boot ID to avoid duplicate entries.
 
-## Implemented isolated experiment
+## Audio and shell process are separate concerns
 
-The CI patch script `patches/tether/apply-simbridge-companion.py` applies a separate build-time overlay to the pinned Tether 1.3.3 checkout:
-- Requests the Call Companion role by the documented role string; it never requests ROLE_DIALER.
-- Declares CALL_COMPANION_APP and removes IN_CALL_SERVICE_UI metadata.
-- Removes system dialer intent filters and default-dialer-only screening/missed-call components.
-- Keeps the local dial pad as an internal-only app screen.
-- Stops launching Tether's replacement in-call screen; Samsung Phone retains the handset UI.
-- Uses a distinct Android application ID suffix so the experiment does not overwrite upstream Tether.
-
-The baseline Tether build remains a separate CI job and is not modified.
-
-## What this role does and does not prove
-
-A successful Call Companion role grant should make Telecom bind the companion InCallService for active calls and permit call-state observation/control. It does **not** by itself grant privileged PSTN call audio capture/injection. Audio must be validated independently.
-
-Tether's audio helper is launched through `adb shell app_process` and remains in adbd's cgroup; upstream source documents that it can die when adbd stops. A one-time pairing flow is not proof that the helper survives disabling Wireless Debugging, Developer Options, process death or reboot.
+A companion InCallService grants call-state/control integration; it does not itself capture/inject PSTN audio. iTell 1.7.52 uses a separate shell-UID process for privileged audio access. See:
+- `patches/tether/ITELL_1_7_52_REVERSE_ENGINEERING.md`
+- `patches/tether/PRIVILEGED_AUDIO_AND_SHIZUKU_PLAN.md`
+- `patches/tether/AUDIO_QUALITY_PARITY.md`
 
 ## A54 acceptance tests
 
-1. Samsung Phone remains the `ROLE_DIALER` holder before, during and after testing.
-2. SIMBridge obtains only `android.app.role.CALL_COMPANION_APP`.
-3. Android's Phone UI remains in control of carrier calls.
-4. Telecom binds the companion `InCallService` for incoming and outgoing calls.
-5. Answer, reject and hang-up commands work from the iPhone without taking over Samsung's in-call UI.
-6. Actual two-way call audio is audible in both directions.
+1. Samsung Phone remains `ROLE_DIALER` before, during and after SIMBridge setup.
+2. SIMBridge never requests `ROLE_DIALER` and never registers an ACTION_DIAL intent filter.
+3. Telecom binds SIMBridge's non-UI InCallService on incoming and outgoing carrier calls.
+4. Samsung Phone continues to own the handset in-call UI.
+5. Answer, reject and hang-up commands work from the iPhone.
+6. Actual two-way audio is audible in both directions.
 7. BLE SMS and contacts continue with Wi-Fi disabled.
-8. Test Wireless Debugging off, Developer Options off, process death and reboot independently; do not claim persistence until observed on device.
+8. Test ADB/Wireless Debugging off, process death and reboot independently; no persistence claim is made before device validation.
