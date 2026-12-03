@@ -229,8 +229,8 @@ rt=once(rt,'assertEquals("App: Tether 1.2.3 (1020399) · Android phone app", lin
 REPORT_TEST.write_text(rt)
 
 sc=SCREEN.read_text()
-sc=once(sc,'val header = "Tether \\u0024{versionName()} · \\u0024{Build.MANUFACTURER} \\u0024{Build.MODEL} · Android \\u0024{Build.VERSION.RELEASE} (SDK \\u0024{Build.VERSION.SDK_INT})"',
-        'val header = "SIMBridge \\u0024{versionName()} · \\u0024{Build.MANUFACTURER} \\u0024{Build.MODEL} · Android \\u0024{Build.VERSION.RELEASE} (SDK \\u0024{Build.VERSION.SDK_INT})"',
+sc=once(sc,r'val header = "Tether ${versionName()} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"',
+        r'val header = "SIMBridge ${versionName()} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"',
         "link log app identity")
 SCREEN.write_text(sc)
 
