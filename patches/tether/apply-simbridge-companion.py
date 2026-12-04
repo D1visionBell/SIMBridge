@@ -383,15 +383,9 @@ sc=once(sc,'''    protected fun enableTcpAdb() {
     }
 
     protected fun turnOffTcpAdb() {
-        Thread {
-            val result = Adb.disableTcpKeep(this)
-            main.post {
-                val msg = if (result == "disabled") getString(R.string.adb_tcp_disabled)
-                    else getString(R.string.adb_tcp_disable_failed, result)
-                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
-                render()
-            }
-        }.start()
+        app.prefs.edit().putBoolean(Adb.PREF_LEGACY, false).apply()
+        Adb.reset()
+        render()
     }''',
 '''    protected fun enableTcpAdb() {
         val port = tcpPort()
@@ -419,8 +413,13 @@ sc=once(sc,'''    protected fun enableTcpAdb() {
 
     protected fun turnOffTcpAdb() {
         Thread {
-            Adb.disableTcpKeep(this)
-            main.post { render() }
+            val result = Adb.disableTcpKeep(this)
+            main.post {
+                val msg = if (result == "disabled") getString(R.string.adb_tcp_disabled)
+                    else getString(R.string.adb_tcp_disable_failed, result)
+                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                render()
+            }
         }.start()
     }''',"TCP ADB user controls")
 SCREEN.write_text(sc)
