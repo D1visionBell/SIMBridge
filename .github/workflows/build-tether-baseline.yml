@@ -27,14 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout SIMBridge migration branch
-        uses: actions/checkout@v4
-      - name: Checkout pinned Tether source
+      - name: Checkout SIMBridge migration branch and pinned Tether submodule
         uses: actions/checkout@v4
         with:
-          repository: amirwmr/tether
-          ref: v1.3.3
-          path: upstream/tether
+          submodules: recursive
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -68,14 +64,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout SIMBridge migration branch
-        uses: actions/checkout@v4
-      - name: Checkout pinned Tether source
+      - name: Checkout SIMBridge migration branch and pinned Tether submodule
         uses: actions/checkout@v4
         with:
-          repository: amirwmr/tether
-          ref: v1.3.3
-          path: upstream/tether
+          submodules: recursive
       - name: Apply isolated SIMBridge Call Companion patch
         run: python3 patches/tether/apply-simbridge-companion.py
       - name: Set up Java 17
@@ -122,14 +114,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - name: Checkout SIMBridge migration branch
-        uses: actions/checkout@v4
-      - name: Checkout pinned Tether source
+      - name: Checkout SIMBridge migration branch and pinned Tether submodule
         uses: actions/checkout@v4
         with:
-          repository: amirwmr/tether
-          ref: v1.3.3
-          path: upstream/tether
+          submodules: recursive
       - name: Build shared Swift package
         working-directory: upstream/tether/ios/TetherCore
         run: swift build -c release
@@ -165,14 +153,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - name: Checkout SIMBridge migration branch
-        uses: actions/checkout@v4
-      - name: Checkout pinned Tether source
+      - name: Checkout SIMBridge migration branch and pinned Tether submodule
         uses: actions/checkout@v4
         with:
-          repository: amirwmr/tether
-          ref: v1.3.3
-          path: upstream/tether
+          submodules: recursive
       - name: Apply SIMBridge iOS branding overlay
         run: python3 patches/tether/apply-simbridge-ios.py
       - name: Build shared Swift package
