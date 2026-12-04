@@ -1,0 +1,3 @@
+[submodule "upstream/tether"]
+	path = upstream/tether
+	url = https://github.com/amirwmr/tether.git
