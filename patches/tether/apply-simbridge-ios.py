@@ -13,6 +13,12 @@ def once(text, old, new, label):
     return text.replace(old,new,1)
 
 # App identity and camera-openable pairing/dial URL scheme.
+xcconfig=ROOT/"Config/Tether.xcconfig"
+xc=xcconfig.read_text()
+xc=once(xc,"TETHER_BUNDLE_ID = com.example.tether","TETHER_BUNDLE_ID = com.simbridge.ios","iOS bundle identifier")
+xc=once(xc,"TETHER_DISPLAY_NAME = Cellular","TETHER_DISPLAY_NAME = SIMBridge","iOS display name")
+xcconfig.write_text(xc)
+
 plist=ROOT/"Tether/Resources/Info.plist"
 p=plist.read_text()
 p=once(p,"<string>app.tether.dial</string>","<string>app.simbridge.dial</string>","URL type name")
