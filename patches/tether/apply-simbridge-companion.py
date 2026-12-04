@@ -156,7 +156,7 @@ hm=once(hm,'''                "serve" -> Server(args[1].toInt(), args[2]).serveF
                         ?: error("missing helper authentication token")
                     require(packageName.isEmpty() || packageName.matches(Regex("[A-Za-z0-9_.]+"))) { "invalid SIMBridge package identity" }
                     require(token.matches(Regex("[0-9a-f]{32}"))) { "invalid helper authentication token" }
-                    ShellEnv.log("SIMBridge shell helper $version for \${packageName.ifEmpty { "legacy" }}")
+                    ShellEnv.log("SIMBridge shell helper $version for ${packageName.ifEmpty { "legacy" }}")
                     Server(port, token).serveForever()
                 }''',"shell helper environment authentication")
 HELPER_MAIN.writeText(hm)
@@ -177,7 +177,7 @@ hb=once(hb,'''    fun launchCommand(): String {
         // Any older helper (previous install or token) is stopped first. The auth token is inherited through the
         // environment, not exposed in the helper process command line; --nice-name gives it a stable identity.
         return "pkill -f 'app[.]tether[.]helper[.]HelperMain serve' 2>/dev/null; sleep 0.3; " +
-            "(M=HelperMain; export SIMBRIDGE_PACKAGE='\${ctx.packageName}'; export SIMBRIDGE_VERSION='$version'; export SIMBRIDGE_TOKEN='$token'; " +
+            "(M=HelperMain; export SIMBRIDGE_PACKAGE='${ctx.packageName}'; export SIMBRIDGE_VERSION='$version'; export SIMBRIDGE_TOKEN='$token'; " +
             "CLASSPATH='$apk' setsid app_process /system/bin --nice-name=simbridge_shell app.tether.helper.\\$M serve $port " +
             "</dev/null >/data/local/tmp/simbridge-helper.log 2>&1 &); sleep 1; echo launched"
     }''',"shell helper launch command")
