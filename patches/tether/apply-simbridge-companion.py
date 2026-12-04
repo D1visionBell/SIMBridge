@@ -31,7 +31,7 @@ m=re.sub(r'\s*<service\s+android:name="\.telecom\.TetherScreeningService".*?</se
 m=re.sub(r'\s*<receiver\s+android:name="\.telecom\.MissedCallReceiver".*?</receiver>','',m,count=1,flags=re.S)
 m=re.sub(r'\s*<meta-data android:name="android.telecom.IN_CALL_SERVICE_UI"[^>]*/>','',m,count=1)
 m=once(m,'    <uses-permission android:name="android.permission.INTERNET" />',
-       '    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />\n    <uses-permission android:name="android.permission.MANAGE_ONGOING_CALLS" />\n    <uses-permission android:name="android.permission.INTERNET" />',"Call Companion permissions")
+       '    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />\n    <uses-permission android:name="android.permission.INTERNET" />',"Call Companion permissions")
 ET.fromstring(m)
 MANIFEST.write_text(m)
 
@@ -244,7 +244,6 @@ assert "ROLE_DIALER" not in MAIN.read_text()
 assert "requestDialerRole" not in MAIN.read_text()
 assert "IN_CALL_SERVICE_UI" not in MANIFEST.read_text()
 assert "android.permission.CALL_COMPANION_APP" in MANIFEST.read_text()
-assert "android.permission.MANAGE_ONGOING_CALLS" in MANIFEST.read_text()
 assert "MANAGE_ONGOING_CALLS allow" in ADB.read_text()
 assert "cmd telecom add-or-remove-call-companion-app" in ADB.read_text()
 print("SIMBridge Call Companion patch applied: no default-dialer request, non-UI InCallService, boot-scoped Telecom provisioning.")
