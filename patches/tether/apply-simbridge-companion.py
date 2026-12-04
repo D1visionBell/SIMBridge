@@ -232,8 +232,9 @@ ca=once(ca,'''            "telephony_tx" -> buildTrack(rate, AudioAttributes.USA
                 val dev = telephonyDevice(true) ?: run { t.release(); error("no telephony output device") }
                 if (!t.setPreferredDevice(dev)) { t.release(); error("setPreferredDevice refused") }
             }''',
-'''            "call_assistant" -> buildTrack(rate, AudioAttributes.USAGE_CALL_ASSISTANT, lowLatency = lowLatency,
-                flags = AudioAttributes.FLAG_CALL_REDIRECTION).also { t ->
+'''            // USAGE_CALL_ASSISTANT is hidden system usage 17; setForCallRedirection() is hidden too,
+            // so the shell-UID helper invokes that builder method reflectively.
+            "call_assistant" -> buildTrack(rate, 17, lowLatency = lowLatency, callRedirection = true).also { t ->
                 val dev = telephonyDevice(true) ?: run { t.release(); error("no telephony output device") }
                 if (!t.setPreferredDevice(dev)) { t.release(); error("call-assistant setPreferredDevice refused") }
             }
@@ -249,11 +250,16 @@ ca=once(ca,'''    private fun buildTrack(rate: Int, usage: Int, lowLatency: Bool
         return AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(usage)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())''',
-'''    private fun buildTrack(rate: Int, usage: Int, lowLatency: Boolean = true, flags: Int = 0): AudioTrack {
+'''    private fun buildTrack(rate: Int, usage: Int, lowLatency: Boolean = true, callRedirection: Boolean = false): AudioTrack {
         val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val attributes = AudioAttributes.Builder().setUsage(usage)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        if (callRedirection) {
+            val setter = AudioAttributes.Builder::class.java.getMethod("setForCallRedirection")
+            setter.invoke(attributes)
+        }
         return AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(usage)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setFlags(flags).build())''',"AudioTrack flags")
+            .setAudioAttributes(attributes.build())''',"AudioTrack flags")
 CALL_AUDIO.write_text(ca)
 
 vt=VENDOR_TEST.read_text()
