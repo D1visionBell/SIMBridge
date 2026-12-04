@@ -3,15 +3,14 @@ package com.simbridge.gateway
 import android.telecom.Call
 import android.telecom.InCallService
 import android.telecom.VideoProfile
-import android.app.role.RoleManager
 import android.content.Context
 import android.util.Log
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Receives Telecom calls while SIMBridge is explicitly selected as the default dialer.
- * The iPhone sends authenticated commands over the existing AES-GCM BLE channel;
- * this service performs only the corresponding Telecom action on the Android phone.
+ * Non-UI Telecom companion. Samsung Phone remains the default dialer and owns
+ * the on-device call UI. Android grants this service access only after a valid
+ * CompanionDeviceManager association with a supported companion device.
  */
 class SimBridgeInCallService : InCallService() {
     override fun onCreate() {
@@ -31,11 +30,6 @@ class SimBridgeInCallService : InCallService() {
             }
         })
         CallControlBridge.notifyStateChanged()
-        runCatching {
-            startActivity(android.content.Intent(this, InCallActivity::class.java).apply {
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            })
-        }.onFailure { Log.w(TAG, "Unable to launch in-call UI", it) }
     }
 
     override fun onCallRemoved(call: Call) {
@@ -77,12 +71,11 @@ object CallControlBridge {
     fun notifyStateChanged() { stateListener?.invoke(currentState(), currentNumber()) }
 
     fun execute(context: Context, action: String): Pair<Boolean, String> {
-        val roleManager = context.getSystemService(RoleManager::class.java)
-        if (!roleManager.isRoleAvailable(RoleManager.ROLE_DIALER) ||
-            !roleManager.isRoleHeld(RoleManager.ROLE_DIALER)) {
-            return false to "DEFAULT_DIALER_REQUIRED"
+        val telecomManager = context.getSystemService(android.telecom.TelecomManager::class.java)
+        if (!telecomManager.hasManageOngoingCallsPermission()) {
+            return false to "CALL_COMPANION_ASSOCIATION_REQUIRED"
         }
-        if (!serviceAvailable) return false to "IN_CALL_SERVICE_NOT_READY"
+        if (!serviceAvailable) return false to "IN_CALL_SERVICE_NOT_BOUND_BY_TELECOM"
 
         val target = when (action) {
             "ANSWER", "DECLINE" -> calls.firstOrNull { it.state == Call.STATE_RINGING }
