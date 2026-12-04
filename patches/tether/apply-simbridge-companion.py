@@ -25,6 +25,8 @@ ADB_FILE=ROOT/"android/app/src/main/java/app/tether/adb/Adb.kt"
 HELPER_LIFE=ROOT/"android/app/src/main/java/app/tether/adb/HelperLife.kt"
 HELPER_LIFE_TEST=ROOT/"android/app/src/test/java/app/tether/adb/HelperLifeTest.kt"
 LINK_SERVICE=ROOT/"android/app/src/main/java/app/tether/link/LinkService.kt"
+CONNECT_ORDER=ROOT/"android/app/src/main/java/app/tether/adb/ConnectOrder.kt"
+CONNECT_ORDER_TEST=ROOT/"android/app/src/test/java/app/tether/AdbConnectOrderTest.kt"
 STRINGS_FA=ROOT/"android/app/src/main/res/values-fa/strings.xml"
 
 def once(t,a,b,label):
@@ -465,6 +467,69 @@ for values_file in (STRINGS, STRINGS_FA):
         node=vr.find(f"string[@name='{name}']")
         if node is not None: node.text=value
     vt.write(values_file,encoding="utf-8",xml_declaration=True)
+
+# Prefer the already-enabled local TCP transport before waiting for a Wireless Debugging mDNS timeout.
+co=CONNECT_ORDER.read_text()
+co=once(co,'''fun connectInOrder(e: AdbEndpoints, tlsSupported: Boolean, legacyEnabled: Boolean, legacyPort: Int, log: (String) -> Unit = {}): String? {
+    if (tlsSupported) {
+        try { if (e.connectTls()) return "tls" } catch (t: Throwable) { log("wireless debugging connect failed: \${t.message}") }
+    }
+    if (legacyEnabled) {
+        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: \${t.message}") }
+    }
+    return null
+}''',
+'''fun connectInOrder(e: AdbEndpoints, tlsSupported: Boolean, legacyEnabled: Boolean, legacyPort: Int,
+                   preferLegacy: Boolean = false, log: (String) -> Unit = {}): String? {
+    if (preferLegacy && legacyEnabled) {
+        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: \${t.message}") }
+    }
+    if (tlsSupported) {
+        try { if (e.connectTls()) return "tls" } catch (t: Throwable) { log("wireless debugging connect failed: \${t.message}") }
+    }
+    if (legacyEnabled && !preferLegacy) {
+        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: \${t.message}") }
+    }
+    return null
+}''',"legacy-first connection order")
+CONNECT_ORDER.write_text(co)
+
+ad=ADB_FILE.read_text()
+ad=once(ad,'''        val how = connectInOrder(object : AdbEndpoints {
+            override fun connectTls() = autoConnect(ctx, 10_000)
+            override fun connectLegacy(port: Int) = connect("127.0.0.1", port)
+        }, ConnectOrder.tlsSupported(Build.VERSION.SDK_INT), legacy, port) { Log.i(TAG, it) }''',
+'''        val how = connectInOrder(object : AdbEndpoints {
+            override fun connectTls() = autoConnect(ctx, 10_000)
+            override fun connectLegacy(port: Int) = connect("127.0.0.1", port)
+        }, ConnectOrder.tlsSupported(Build.VERSION.SDK_INT), legacy, port, preferLegacy = legacy) { Log.i(TAG, it) }''',
+"legacy-first ADB reconnect")
+ADB_FILE.write_text(ad)
+
+ct=CONNECT_ORDER_TEST.read_text()
+ct=once(ct,'''    @Test fun legacyIsOptIn() {
+        val f = Fake(no(), ok())
+        assertNull(connectInOrder(f, true, false, 5555))
+        assertEquals(listOf("tls"), f.calls)
+    }''',
+'''    @Test fun legacyIsOptIn() {
+        val f = Fake(no(), ok())
+        assertNull(connectInOrder(f, true, false, 5555))
+        assertEquals(listOf("tls"), f.calls)
+    }
+
+    @Test fun optedInLegacyIsTriedBeforeWirelessDebugging() {
+        val f = Fake(ok(), ok())
+        assertEquals("legacy", connectInOrder(f, true, true, 5555, preferLegacy = true))
+        assertEquals(listOf("legacy:5555"), f.calls)
+    }
+
+    @Test fun preferredLegacyFallsBackToTls() {
+        val f = Fake(ok(), no())
+        assertEquals("tls", connectInOrder(f, true, true, 5555, preferLegacy = true))
+        assertEquals(listOf("legacy:5555", "tls"), f.calls)
+    }''',"legacy-first connection order tests")
+CONNECT_ORDER_TEST.write_text(ct)
 
 # Brand all Android app labels as SIMBridge.
 for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
