@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tether-baseline-${{ github.ref }}
+  group: tether-baseline-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 env:
