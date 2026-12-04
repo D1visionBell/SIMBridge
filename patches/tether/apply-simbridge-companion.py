@@ -107,7 +107,7 @@ c=once(c,'''            "decline" -> CallRegistry.reject(cid)
             "end" -> CallRegistry.end(cid)''',"notification answer receiver")
 CALLS.write_text(c)
 
-# Grant the non-default-dialer companion app-op and Telecom allowlist once per boot.
+# Grant the non-default-dialer companion app-op and reconcile the Telecom test allowlist at bootstrap.
 a=ADB.read_text()
 a=once(a,'''            sb.append(adb.shell("pm grant $pkg android.permission.WRITE_SECURE_SETTINGS 2>&1"))''',
 '''            sb.append(adb.shell("pm grant $pkg android.permission.WRITE_SECURE_SETTINGS 2>&1"))
@@ -117,7 +117,7 @@ anchor='''        /** Scheduled texts on time: exact alarms ("Alarms & reminders
 insert='''        /**
          * iTell-style Call Companion provisioning: CALL_COMPANION_APP is declared in the manifest;
          * shell grants MANAGE_ONGOING_CALLS app-op and adds the package to Telecom's companion allowlist.
-         * The Telecom command is applied once per boot to avoid duplicate entries.
+         * The Telecom test allowlist is reconciled at each explicit bootstrap; remove-then-add avoids duplicate entries.
          */
         fun allowCallCompanion(ctx: Context, adb: Adb = get(ctx)): String {
             val pkg = ctx.packageName
@@ -245,4 +245,4 @@ assert "android.permission.CALL_COMPANION_APP" in MANIFEST.read_text()
 assert "android.permission.MANAGE_ONGOING_CALLS" in MANIFEST.read_text()
 assert "MANAGE_ONGOING_CALLS allow" in ADB.read_text()
 assert "cmd telecom add-or-remove-call-companion-app" in ADB.read_text()
-print("SIMBridge Call Companion patch applied: no default-dialer request, non-UI InCallService, boot-scoped Telecom provisioning.")
+print("SIMBridge Call Companion patch applied: no default-dialer request, non-UI InCallService, bootstrap Telecom reconciliation.")
