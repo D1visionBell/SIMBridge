@@ -318,20 +318,18 @@ ad=once(ad,'''    private fun discover(type: String, timeoutSec: Long): Pair<Str
     fun disableTcpKeep(ctx: Context): String {
         val prefs = (ctx.applicationContext as? TetherApp)?.prefs
         val wasEnabled = prefs?.getBoolean(PREF_LEGACY, false) == true
-        var response = ""
         if (wasEnabled) {
-            response = runCatching {
-                val adb = get(ctx)
-                if (adb.ensureConnected()) adb.openStream("usb:").use { it.openInputStream().readBytes().toString(Charsets.UTF_8) }
-                else "adbd not reachable"
-            }.getOrElse { it.message ?: "could not switch adbd to USB mode" }
+            val adb = get(ctx)
+            if (!adb.ensureConnected()) return "adbd not reachable; TCP mode may still be active"
+            try { adb.openStream("usb:").close() }
+            catch (t: Throwable) { return "could not switch adbd to USB mode: \${t.message}" }
         }
         val original = prefs?.getInt(PREF_ORIG_ADB_ENABLED, -1) ?: -1
         prefs?.edit()?.putBoolean(PREF_LEGACY, false)?.remove(PREF_LEGACY_BIND)?.apply()
         reset()
         if (original >= 0) runCatching { Settings.Global.putInt(ctx.contentResolver, Settings.Global.ADB_ENABLED, original) }
         prefs?.edit()?.remove(PREF_ORIG_ADB_ENABLED)?.apply()
-        return response
+        return "disabled"
     }
 
     private fun discover(type: String, timeoutSec: Long): Pair<String, Int>? {''',"classic ADB lifecycle")
@@ -383,9 +381,15 @@ sc=once(sc,'''    protected fun enableTcpAdb() {
     }
 
     protected fun turnOffTcpAdb() {
-        app.prefs.edit().putBoolean(Adb.PREF_LEGACY, false).apply()
-        Adb.reset()
-        render()
+        Thread {
+            val result = Adb.disableTcpKeep(this)
+            main.post {
+                val msg = if (result == "disabled") getString(R.string.adb_tcp_disabled)
+                    else getString(R.string.adb_tcp_disable_failed, result)
+                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                render()
+            }
+        }.start()
     }''',
 '''    protected fun enableTcpAdb() {
         val port = tcpPort()
@@ -445,13 +449,17 @@ for values_file in (STRINGS, STRINGS_FA):
     texts={
       "adb_tcp_howto": "After one-time ADB pairing, SIMBridge can switch adbd to TCP port 5555 so the helper can restart with Wi-Fi and Wireless debugging off until the next reboot. SECURITY: ADB remains enabled and TCP may listen on every network interface, not just this phone. Only enable it on trusted networks; turn it off before joining an untrusted network. This is optional and is never enabled automatically.",
       "adb_tcp_connected": "ADB remains enabled and TCP is active for this boot. The helper can restart without Wi-Fi; port 5555 may be reachable from other devices on your network.",
-      "adb_tcp_failed": "Could not enable local ADB TCP on port %1$d. Pair over Wireless debugging first, then retry."
+      "adb_tcp_failed": "Could not enable local ADB TCP on port %1$d. Pair over Wireless debugging first, then retry.",
+      "adb_tcp_disabled": "ADB TCP disabled and the previous ADB state was restored.",
+      "adb_tcp_disable_failed": "Could not turn off ADB TCP: %1$s. The port may still be active; reconnect to ADB and retry."
     }
     if values_file == STRINGS_FA:
       texts={
        "adb_tcp_howto":"پس از جفت‌سازی اولیه ADB، سیم‌بریج می‌تواند ADB را روی درگاه TCP شمارهٔ ۵۵۵۵ فعال کند تا تا زمان راه‌اندازی مجدد گوشی، دستیار صوتی بدون Wi‑Fi و Wireless Debugging دوباره اجرا شود. هشدار امنیتی: ADB روشن می‌ماند و این درگاه ممکن است روی همهٔ رابط‌های شبکه قابل دسترسی باشد، نه فقط داخل گوشی. فقط در شبکهٔ مورد اعتماد فعالش کن و پیش از اتصال به شبکهٔ عمومی آن را خاموش کن. این قابلیت اختیاری است و خودکار فعال نمی‌شود.",
        "adb_tcp_connected":"ADB روشن می‌ماند و TCP تا زمان راه‌اندازی مجدد فعال است. دستیار صوتی می‌تواند بدون Wi‑Fi دوباره اجرا شود؛ درگاه ۵۵۵۵ ممکن است از دستگاه‌های دیگر شبکه نیز قابل دسترسی باشد.",
-       "adb_tcp_failed":"فعال‌سازی ADB TCP محلی روی درگاه %1$d ممکن نشد. ابتدا از طریق Wireless Debugging جفت‌سازی کن و دوباره تلاش کن."
+       "adb_tcp_failed":"فعال‌سازی ADB TCP محلی روی درگاه %1$d ممکن نشد. ابتدا از طریق Wireless Debugging جفت‌سازی کن و دوباره تلاش کن.",
+       "adb_tcp_disabled":"ADB TCP خاموش شد و وضعیت قبلی ADB بازیابی شد.",
+       "adb_tcp_disable_failed":"خاموش‌کردن ADB TCP ممکن نشد: %1$s. ممکن است درگاه هنوز فعال باشد؛ اتصال ADB را برقرار کن و دوباره تلاش کن."
       }
     for name,value in texts.items():
         node=vr.find(f"string[@name='{name}']")
