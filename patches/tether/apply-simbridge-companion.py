@@ -303,6 +303,10 @@ ad=once(ad,'''    private fun discover(type: String, timeoutSec: Long): Pair<Str
             reset()
             throw IllegalStateException("adbd did not reopen on 127.0.0.1:$port")
         }
+        if (!Settings.Global.putInt(ctx.contentResolver, Settings.Global.ADB_ENABLED, 1)) {
+            disableTcpKeep(ctx)
+            throw IllegalStateException("could not keep adbd enabled")
+        }
         val listeners = runCatching { local.shell("ss -ltn 2>/dev/null | grep ':$port '") }.getOrDefault("unavailable")
         prefs.edit().putString(PREF_LEGACY_BIND, listeners).apply()
         return (response + "\\n" + listeners).trim()
@@ -432,14 +436,14 @@ LINK_SERVICE.write_text(ls)
 for values_file in (STRINGS, STRINGS_FA):
     vt=ET.parse(values_file); vr=vt.getroot()
     texts={
-      "adb_tcp_howto": "After one-time ADB pairing, SIMBridge can switch adbd to TCP port 5555 so the helper can restart with Wi-Fi and Wireless debugging off until the next reboot. SECURITY: ADB TCP may listen on every network interface, not just this phone. Only enable it on trusted networks; turn it off before joining an untrusted network. This is optional and is never enabled automatically.",
-      "adb_tcp_connected": "ADB TCP is active for this boot. The helper can restart without Wi-Fi; port 5555 may be reachable from other devices on your network.",
+      "adb_tcp_howto": "After one-time ADB pairing, SIMBridge can switch adbd to TCP port 5555 so the helper can restart with Wi-Fi and Wireless debugging off until the next reboot. SECURITY: ADB remains enabled and TCP may listen on every network interface, not just this phone. Only enable it on trusted networks; turn it off before joining an untrusted network. This is optional and is never enabled automatically.",
+      "adb_tcp_connected": "ADB remains enabled and TCP is active for this boot. The helper can restart without Wi-Fi; port 5555 may be reachable from other devices on your network.",
       "adb_tcp_failed": "Could not enable local ADB TCP on port %1$d. Pair over Wireless debugging first, then retry."
     }
     if values_file == STRINGS_FA:
       texts={
-       "adb_tcp_howto":"پس از جفت‌سازی اولیه ADB، سیم‌بریج می‌تواند ADB را روی درگاه TCP شمارهٔ ۵۵۵۵ فعال کند تا تا زمان راه‌اندازی مجدد گوشی، دستیار صوتی بدون Wi‑Fi و Wireless Debugging دوباره اجرا شود. هشدار امنیتی: این درگاه ممکن است روی همهٔ رابط‌های شبکه قابل دسترسی باشد، نه فقط داخل گوشی. فقط در شبکهٔ مورد اعتماد فعالش کن و پیش از اتصال به شبکهٔ عمومی آن را خاموش کن. این قابلیت اختیاری است و خودکار فعال نمی‌شود.",
-       "adb_tcp_connected":"ADB TCP تا زمان راه‌اندازی مجدد فعال است. دستیار صوتی می‌تواند بدون Wi‑Fi دوباره اجرا شود؛ درگاه ۵۵۵۵ ممکن است از دستگاه‌های دیگر شبکه نیز قابل دسترسی باشد.",
+       "adb_tcp_howto":"پس از جفت‌سازی اولیه ADB، سیم‌بریج می‌تواند ADB را روی درگاه TCP شمارهٔ ۵۵۵۵ فعال کند تا تا زمان راه‌اندازی مجدد گوشی، دستیار صوتی بدون Wi‑Fi و Wireless Debugging دوباره اجرا شود. هشدار امنیتی: ADB روشن می‌ماند و این درگاه ممکن است روی همهٔ رابط‌های شبکه قابل دسترسی باشد، نه فقط داخل گوشی. فقط در شبکهٔ مورد اعتماد فعالش کن و پیش از اتصال به شبکهٔ عمومی آن را خاموش کن. این قابلیت اختیاری است و خودکار فعال نمی‌شود.",
+       "adb_tcp_connected":"ADB روشن می‌ماند و TCP تا زمان راه‌اندازی مجدد فعال است. دستیار صوتی می‌تواند بدون Wi‑Fi دوباره اجرا شود؛ درگاه ۵۵۵۵ ممکن است از دستگاه‌های دیگر شبکه نیز قابل دسترسی باشد.",
        "adb_tcp_failed":"فعال‌سازی ADB TCP محلی روی درگاه %1$d ممکن نشد. ابتدا از طریق Wireless Debugging جفت‌سازی کن و دوباره تلاش کن."
       }
     for name,value in texts.items():
