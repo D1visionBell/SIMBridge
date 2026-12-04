@@ -26,7 +26,7 @@ This explains why a previously provisioned iTell installation may not ask for Wi
 
 ### Phase A — Companion setup (implemented in the current patch)
 
-- Declare CALL_COMPANION_APP.
+- Declare CALL_COMPANION_APP. Do not declare MANAGE_ONGOING_CALLS in the app manifest: the iTell reference relies on the shell-granted app-op, and AOSP Telecom checks it through PermissionChecker.
 - Keep an exported InCallService protected by BIND_INCALL_SERVICE, without IN_CALL_SERVICE_UI or CAR_MODE_UI metadata.
 - Never request ROLE_DIALER or a Call Companion RoleManager role.
 - From the existing ADB bootstrap, set appops MANAGE_ONGOING_CALLS allow and run cmd telecom add-or-remove-call-companion-app <package> 1 once per boot, using /proc/sys/kernel/random/boot_id to avoid duplicate registrations.
