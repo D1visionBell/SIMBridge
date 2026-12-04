@@ -159,7 +159,7 @@ hm=once(hm,'''                "serve" -> Server(args[1].toInt(), args[2]).serveF
                     ShellEnv.log("SIMBridge shell helper $version for ${packageName.ifEmpty { "legacy" }}")
                     Server(port, token).serveForever()
                 }''',"shell helper environment authentication")
-HELPER_MAIN.writeText(hm)
+HELPER_MAIN.write_text(hm)
 
 hb=HELPER_BRIDGE.read_text()
 hb=once(hb,'''    fun launchCommand(): String {
@@ -181,7 +181,7 @@ hb=once(hb,'''    fun launchCommand(): String {
             "CLASSPATH='$apk' setsid app_process /system/bin --nice-name=simbridge_shell app.tether.helper.\\$M serve $port " +
             "</dev/null >/data/local/tmp/simbridge-helper.log 2>&1 &); sleep 1; echo launched"
     }''',"shell helper launch command")
-HELPER_BRIDGE.writeText(hb)
+HELPER_BRIDGE.write_text(hb)
 
 # Brand all Android app labels as SIMBridge.
 for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
