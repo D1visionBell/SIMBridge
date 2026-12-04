@@ -301,7 +301,7 @@ ad=once(ad,'''    private fun discover(type: String, timeoutSec: Long): Pair<Str
             Thread.sleep(500)
         }
         if (!connected) {
-            prefs.edit().putBoolean(PREF_LEGACY, false).remove(PREF_LEGACY_BIND).apply()
+            prefs.edit().putBoolean(PREF_LEGACY, false).remove(PREF_LEGACY_BIND).remove(PREF_ORIG_ADB_ENABLED).apply()
             reset()
             throw IllegalStateException("adbd did not reopen on 127.0.0.1:$port")
         }
@@ -426,7 +426,12 @@ ls=once(ls,'''class BootReceiver : BroadcastReceiver() {
 '''class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            (context.applicationContext as? TetherApp)?.prefs?.edit()
+            val prefs = (context.applicationContext as? TetherApp)?.prefs
+            val originalAdb = prefs?.getInt(Adb.PREF_ORIG_ADB_ENABLED, -1) ?: -1
+            if (originalAdb >= 0) runCatching {
+                Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, originalAdb)
+            }
+            prefs?.edit()
                 ?.putBoolean(Adb.PREF_LEGACY, false)
                 ?.remove(Adb.PREF_LEGACY_BIND)
                 ?.remove(Adb.PREF_ORIG_ADB_ENABLED)
