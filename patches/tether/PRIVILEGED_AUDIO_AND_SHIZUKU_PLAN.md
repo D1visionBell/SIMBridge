@@ -1,6 +1,6 @@
 # Persistent shell audio bridge — iTell-style implementation plan
 
-Status: exact iTell 1.7.52 APK inspected. Shizuku is not the primary plan; iTell uses its own app_process shell service and protected Binder provider. SIMBridge must implement an independent equivalent on top of Tether 1.3.3.
+Status: exact iTell 1.7.52 APK inspected. SIMBridge now has an explicitly named shell helper process, environment-based token delivery, and guarded Samsung audio-route parity experiments. The independent protected Binder provider and robust post-adbd recovery are still pending. Shizuku is not the primary plan.
 
 ## Verified iTell architecture
 
@@ -34,7 +34,9 @@ This explains why a previously provisioned iTell installation may not ask for Wi
 
 ### Phase B — shell Binder process
 
-Independently implement:
+Partially implemented: the Tether helper now launches as `simbridge_shell` using `app_process /system/bin`; the authentication token is inherited through `SIMBRIDGE_TOKEN` rather than exposed in the helper command line, and package/version identity is passed in the environment. The existing authenticated loopback PCM socket remains in use.
+
+Still to implement independently:
 1. A SIMBridge ShellBinderProvider protected by INTERACT_ACROSS_USERS_FULL.
 2. A small AIDL contract for authenticated shell-service attach/status/stop operations.
 3. A ShellMain entry point launched through the existing ADB pairing key and app_process.
@@ -55,7 +57,7 @@ Do not copy iTell's classes, binary, secrets or proprietary protocol. Implement 
 
 ### Phase D — audio path and quality
 
-Use the exact A54 iTell live-log profile as an experimental target:
+Use the exact A54 iTell live-log profile as an experimental target. The current patch implements the first two items as guarded Samsung defaults: Samsung capture prefers VOICE_DOWNLINK, and Android 14+ tries CALL_ASSISTANT/FLAG_CALL_REDIRECTION injection only when the telephony route can be verified. MODE_CALL_REDIRECT remains disabled on Samsung pending a controlled test:
 - VOICE_DOWNLINK AudioRecord, 16 kHz mono, verify the telephony device ID dynamically.
 - AudioTrack usage CALL_ASSISTANT with FLAG_CALL_REDIRECTION.
 - MODE_CALL_REDIRECT only as a guarded experiment; restore the prior mode after the call.
