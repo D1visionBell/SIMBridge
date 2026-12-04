@@ -416,7 +416,7 @@ SCREEN.write_text(sc)
 ls=LINK_SERVICE.read_text()
 ls=once(ls,'''class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        Log.i("Tether", "boot/update: \${intent.action}")''',
+        Log.i("Tether", "boot/update: ${intent.action}")''',
 '''class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
