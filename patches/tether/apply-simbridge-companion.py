@@ -21,6 +21,11 @@ HELPER_MAIN=ROOT/"android/helper/src/main/java/app/tether/helper/HelperMain.kt"
 HELPER_BRIDGE=ROOT/"android/app/src/main/java/app/tether/audio/HelperBridge.kt"
 CALL_AUDIO=ROOT/"android/helper/src/main/java/app/tether/helper/CallAudio.kt"
 VENDOR_TEST=ROOT/"android/helper/src/test/java/app/tether/helper/VendorKeysTest.kt"
+ADB_FILE=ROOT/"android/app/src/main/java/app/tether/adb/Adb.kt"
+HELPER_LIFE=ROOT/"android/app/src/main/java/app/tether/adb/HelperLife.kt"
+HELPER_LIFE_TEST=ROOT/"android/app/src/test/java/app/tether/adb/HelperLifeTest.kt"
+LINK_SERVICE=ROOT/"android/app/src/main/java/app/tether/link/LinkService.kt"
+STRINGS_FA=ROOT/"android/app/src/main/res/values-fa/strings.xml"
 
 def once(t,a,b,label):
     n=t.count(a)
@@ -259,6 +264,184 @@ vt=once(vt,'''        assertEquals(listOf("intercept", "voice_downlink", "teleph
 "Samsung iTell audio profile tests")
 CALL_AUDIO.write_text(ca)
 VENDOR_TEST.write_text(vt)
+
+# Optional, user-consented classic ADB transport for this boot: allows helper recovery with Wi-Fi/Wireless debugging off.
+ad=ADB_FILE.read_text()
+ad=once(ad,'''        const val PREF_LEGACY = "adb_legacy"
+        const val PREF_LEGACY_PORT = "adb_legacy_port"''',
+'''        const val PREF_LEGACY = "adb_legacy"
+        const val PREF_LEGACY_PORT = "adb_legacy_port"
+        const val PREF_LEGACY_BIND = "adb_legacy_bind"
+        const val PREF_ORIG_ADB_ENABLED = "adb_legacy_original_adb_enabled"''',"legacy ADB state keys")
+ad=once(ad,'''    private fun discover(type: String, timeoutSec: Long): Pair<String, Int>? {''',
+'''    /**
+     * Switch the already-paired adbd to classic TCP on loopback. This is opt-in because many Android builds expose
+     * port 5555 on every network interface. The mode lasts only until adbd/device restart.
+     */
+    @Synchronized fun enableTcpKeep(port: Int): String {
+        require(port in 1024..65535) { "invalid ADB TCP port" }
+        if (!ensureConnected()) throw IllegalStateException("pair over Wireless debugging first")
+        val prefs = (ctx as? TetherApp)?.prefs ?: throw IllegalStateException("app preferences unavailable")
+        val previousAdb = Settings.Global.getInt(ctx.contentResolver, Settings.Global.ADB_ENABLED, 0)
+        prefs.edit().putInt(PREF_ORIG_ADB_ENABLED, previousAdb).apply()
+        val response = runCatching {
+            openStream("tcpip:$port").use { stream -> stream.openInputStream().readBytes().toString(Charsets.UTF_8) }
+        }.getOrDefault("")
+        prefs.edit().putBoolean(PREF_LEGACY, true).putInt(PREF_LEGACY_PORT, port).apply()
+        reset()
+        val local = get(ctx)
+        var connected = false
+        repeat(12) {
+            if (runCatching { local.connect("127.0.0.1", port) }.getOrDefault(false)) {
+                connected = true
+                return@repeat
+            }
+            Thread.sleep(500)
+        }
+        if (!connected) {
+            prefs.edit().putBoolean(PREF_LEGACY, false).remove(PREF_LEGACY_BIND).apply()
+            reset()
+            throw IllegalStateException("adbd did not reopen on 127.0.0.1:$port")
+        }
+        val listeners = runCatching { local.shell("ss -ltn 2>/dev/null | grep ':$port '") }.getOrDefault("unavailable")
+        prefs.edit().putString(PREF_LEGACY_BIND, listeners).apply()
+        return (response + "\\n" + listeners).trim()
+    }
+
+    /** Return adbd to USB mode and restore the ADB-enabled state observed before the user opted in. */
+    fun disableTcpKeep(ctx: Context): String {
+        val prefs = (ctx.applicationContext as? TetherApp)?.prefs
+        val wasEnabled = prefs?.getBoolean(PREF_LEGACY, false) == true
+        var response = ""
+        if (wasEnabled) {
+            response = runCatching {
+                val adb = get(ctx)
+                if (adb.ensureConnected()) adb.openStream("usb:").use { it.openInputStream().readBytes().toString(Charsets.UTF_8) }
+                else "adbd not reachable"
+            }.getOrElse { it.message ?: "could not switch adbd to USB mode" }
+        }
+        val original = prefs?.getInt(PREF_ORIG_ADB_ENABLED, -1) ?: -1
+        prefs?.edit()?.putBoolean(PREF_LEGACY, false)?.remove(PREF_LEGACY_BIND)?.apply()
+        reset()
+        if (original >= 0) runCatching { Settings.Global.putInt(ctx.contentResolver, Settings.Global.ADB_ENABLED, original) }
+        prefs?.edit()?.remove(PREF_ORIG_ADB_ENABLED)?.apply()
+        return response
+    }
+
+    private fun discover(type: String, timeoutSec: Long): Pair<String, Int>? {''',"classic ADB lifecycle")
+ADB_FILE.write_text(ad)
+
+hl=HELPER_LIFE.read_text()
+hl=once(hl,'''    fun needsWifi(running: Boolean, sdk: Int, usbDebugging: Boolean): Boolean =
+        running && ConnectOrder.tlsSupported(sdk) && !usbDebugging''',
+'''    fun needsWifi(running: Boolean, sdk: Int, usbDebugging: Boolean, legacy: Boolean = false): Boolean =
+        running && ConnectOrder.tlsSupported(sdk) && !usbDebugging && !legacy''',"helper Wi-Fi requirement")
+HELPER_LIFE.write_text(hl)
+
+hb=HELPER_BRIDGE.read_text()
+hb=once(hb,'''                if (HelperLife.needsWifi(connected, android.os.Build.VERSION.SDK_INT, usb)) put("needsWifi", true)''',
+'''                if (HelperLife.needsWifi(connected, android.os.Build.VERSION.SDK_INT, usb, legacy())) put("needsWifi", true)''',
+"helper legacy lifecycle status")
+HELPER_BRIDGE.write_text(hb)
+
+ht=HELPER_LIFE_TEST.read_text()
+ht=once(ht,'''        assertFalse(HelperLife.needsWifi(running = true, sdk = 29, usbDebugging = false))''',
+'''        assertFalse(HelperLife.needsWifi(running = true, sdk = 29, usbDebugging = false))
+        assertFalse(HelperLife.needsWifi(running = true, sdk = 37, usbDebugging = false, legacy = true))''',
+"helper legacy lifecycle test")
+HELPER_LIFE_TEST.write_text(ht)
+
+sc=SCREEN.read_text()
+sc=once(sc,'''    protected fun enableTcpAdb() {
+        val port = tcpPort()
+        android.app.AlertDialog.Builder(this).setMessage(getString(R.string.adb_tcp_howto))
+            .setPositiveButton(R.string.action_enable) { _, _ ->
+                app.prefs.edit().putBoolean(Adb.PREF_LEGACY, true).apply()
+                android.widget.Toast.makeText(this, R.string.adb_tcp_connecting, android.widget.Toast.LENGTH_SHORT).show()
+                Thread {
+                    Adb.reset()
+                    val ok = try { Adb.get(this).ensureConnected() } catch (_: Throwable) { false }
+                    if (ok) {
+                        runCatching { Adb.bootstrap(this) }
+                        app.prefs.edit().putBoolean("adb_paired", true).apply()
+                        app.hub.helper.ensureRunning(); app.hub.refresh()
+                    }
+                    main.post {
+                        android.widget.Toast.makeText(this, if (ok) getString(R.string.adb_tcp_connected) else getString(R.string.adb_tcp_failed, port),
+                            android.widget.Toast.LENGTH_LONG).show()
+                        render()
+                    }
+                }.start()
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    protected fun turnOffTcpAdb() {
+        app.prefs.edit().putBoolean(Adb.PREF_LEGACY, false).apply()
+        Adb.reset()
+        render()
+    }''',
+'''    protected fun enableTcpAdb() {
+        val port = tcpPort()
+        android.app.AlertDialog.Builder(this).setMessage(getString(R.string.adb_tcp_howto))
+            .setPositiveButton(R.string.action_enable) { _, _ ->
+                android.widget.Toast.makeText(this, R.string.adb_tcp_connecting, android.widget.Toast.LENGTH_SHORT).show()
+                Thread {
+                    val result = runCatching {
+                        Adb.get(this).enableTcpKeep(port)
+                        runCatching { Adb.bootstrap(this) }
+                        app.prefs.edit().putBoolean("adb_paired", true).apply()
+                        app.hub.helper.ensureRunning()
+                        app.hub.refresh()
+                    }.exceptionOrNull()
+                    main.post {
+                        val msg = if (result == null) getString(R.string.adb_tcp_connected)
+                            else getString(R.string.adb_tcp_failed, port) + ": " + (result.message ?: "unknown error")
+                        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                        render()
+                    }
+                }.start()
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    protected fun turnOffTcpAdb() {
+        Thread {
+            Adb.disableTcpKeep(this)
+            main.post { render() }
+        }.start()
+    }''',"TCP ADB user controls")
+SCREEN.write_text(sc)
+
+ls=LINK_SERVICE.read_text()
+ls=once(ls,'''class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Log.i("Tether", "boot/update: \${intent.action}")''',
+'''class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            (context.applicationContext as? TetherApp)?.prefs?.edit()?.putBoolean(Adb.PREF_LEGACY, false)?.apply()
+        }
+        Log.i("Tether", "boot/update: \${intent.action}")''',"clear non-persistent TCP mode after reboot")
+LINK_SERVICE.write_text(ls)
+
+for values_file in (STRINGS, STRINGS_FA):
+    vt=ET.parse(values_file); vr=vt.getroot()
+    texts={
+      "adb_tcp_howto": "After one-time ADB pairing, SIMBridge can switch adbd to TCP port 5555 so the helper can restart with Wi-Fi and Wireless debugging off until the next reboot. SECURITY: ADB TCP may listen on every network interface, not just this phone. Only enable it on trusted networks; turn it off before joining an untrusted network. This is optional and is never enabled automatically.",
+      "adb_tcp_connected": "ADB TCP is active for this boot. The helper can restart without Wi-Fi; port 5555 may be reachable from other devices on your network.",
+      "adb_tcp_failed": "Could not enable local ADB TCP on port %1$d. Pair over Wireless debugging first, then retry."
+    }
+    if values_file == STRINGS_FA:
+      texts={
+       "adb_tcp_howto":"پس از جفت‌سازی اولیه ADB، سیم‌بریج می‌تواند ADB را روی درگاه TCP شمارهٔ ۵۵۵۵ فعال کند تا تا زمان راه‌اندازی مجدد گوشی، دستیار صوتی بدون Wi‑Fi و Wireless Debugging دوباره اجرا شود. هشدار امنیتی: این درگاه ممکن است روی همهٔ رابط‌های شبکه قابل دسترسی باشد، نه فقط داخل گوشی. فقط در شبکهٔ مورد اعتماد فعالش کن و پیش از اتصال به شبکهٔ عمومی آن را خاموش کن. این قابلیت اختیاری است و خودکار فعال نمی‌شود.",
+       "adb_tcp_connected":"ADB TCP تا زمان راه‌اندازی مجدد فعال است. دستیار صوتی می‌تواند بدون Wi‑Fi دوباره اجرا شود؛ درگاه ۵۵۵۵ ممکن است از دستگاه‌های دیگر شبکه نیز قابل دسترسی باشد.",
+       "adb_tcp_failed":"فعال‌سازی ADB TCP محلی روی درگاه %1$d ممکن نشد. ابتدا از طریق Wireless Debugging جفت‌سازی کن و دوباره تلاش کن."
+      }
+    for name,value in texts.items():
+        node=vr.find(f"string[@name='{name}']")
+        if node is not None: node.text=value
+    vt.write(values_file,encoding="utf-8",xml_declaration=True)
 
 # Brand all Android app labels as SIMBridge.
 for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
