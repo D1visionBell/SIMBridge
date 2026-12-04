@@ -432,7 +432,7 @@ ls=once(ls,'''class BootReceiver : BroadcastReceiver() {
                 ?.remove(Adb.PREF_ORIG_ADB_ENABLED)
                 ?.apply()
         }
-        Log.i("Tether", "boot/update: \${intent.action}")''',"clear non-persistent TCP mode after reboot")
+        Log.i("Tether", "boot/update: ${intent.action}")''',"clear non-persistent TCP mode after reboot")
 LINK_SERVICE.write_text(ls)
 
 for values_file in (STRINGS, STRINGS_FA):
