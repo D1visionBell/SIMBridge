@@ -17,6 +17,8 @@ REPORT=ROOT/"android/core/src/main/java/app/tether/core/Report.kt"
 REPORT_TEST=ROOT/"android/core/src/test/java/app/tether/core/ReportTest.kt"
 SCREEN=ROOT/"android/app/src/main/java/app/tether/ui/Screen.kt"
 CALL_TEST=ROOT/"android/app/src/test/java/app/tether/screens/PhoneCallScreenTest.kt"
+HELPER_MAIN=ROOT/"android/helper/src/main/java/app/tether/helper/HelperMain.kt"
+HELPER_BRIDGE=ROOT/"android/app/src/main/java/app/tether/audio/HelperBridge.kt"
 
 def once(t,a,b,label):
     n=t.count(a)
@@ -142,6 +144,44 @@ insert='''        /**
 '''
 a=once(a,anchor,insert+anchor,"companion provisioner insertion")
 ADB.write_text(a)
+
+# Harden the shell helper launch: use an explicit process identity and keep its auth token out of argv.
+hm=HELPER_MAIN.read_text()
+hm=once(hm,'''                "serve" -> Server(args[1].toInt(), args[2]).serveForever()''',
+'''                "serve" -> {
+                    val port = args.getOrNull(1)?.toIntOrNull() ?: error("missing helper port")
+                    val packageName = System.getenv("SIMBRIDGE_PACKAGE").orEmpty()
+                    val version = System.getenv("SIMBRIDGE_VERSION") ?: "unknown"
+                    val token = System.getenv("SIMBRIDGE_TOKEN") ?: args.getOrNull(2)
+                        ?: error("missing helper authentication token")
+                    require(packageName.isEmpty() || packageName.matches(Regex("[A-Za-z0-9_.]+"))) { "invalid SIMBridge package identity" }
+                    require(token.matches(Regex("[0-9a-f]{32}"))) { "invalid helper authentication token" }
+                    ShellEnv.log("SIMBridge shell helper $version for \${packageName.ifEmpty { "legacy" }}")
+                    Server(port, token).serveForever()
+                }''',"shell helper environment authentication")
+HELPER_MAIN.writeText(hm)
+
+hb=HELPER_BRIDGE.read_text()
+hb=once(hb,'''    fun launchCommand(): String {
+        val apk = ctx.applicationInfo.sourceDir
+        // Any older helper (previous install or token) is stopped first so the new one can take the port. The class
+        // name is spelled through a variable so pkill never matches this launching shell itself.
+        return "pkill -f 'app[.]tether[.]helper[.]HelperMain serve' 2>/dev/null; sleep 0.3; " +
+            "(M=HelperMain; setsid sh -c \\"CLASSPATH=$apk exec app_process / app.tether.helper.\\$M serve $port $token\\" " +
+            "</dev/null >/data/local/tmp/tether-helper.log 2>&1 &); sleep 1; echo launched"
+    }''',
+'''    fun launchCommand(): String {
+        val apk = ctx.applicationInfo.sourceDir
+        val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
+            .getOrNull()?.replace(Regex("[^A-Za-z0-9._+-]"), "_") ?: "unknown"
+        // Any older helper (previous install or token) is stopped first. The auth token is inherited through the
+        // environment, not exposed in the helper process command line; --nice-name gives it a stable identity.
+        return "pkill -f 'app[.]tether[.]helper[.]HelperMain serve' 2>/dev/null; sleep 0.3; " +
+            "(M=HelperMain; export SIMBRIDGE_PACKAGE='\${ctx.packageName}'; export SIMBRIDGE_VERSION='$version'; export SIMBRIDGE_TOKEN='$token'; " +
+            "CLASSPATH='$apk' setsid app_process /system/bin --nice-name=simbridge_shell app.tether.helper.\\$M serve $port " +
+            "</dev/null >/data/local/tmp/simbridge-helper.log 2>&1 &); sleep 1; echo launched"
+    }''',"shell helper launch command")
+HELPER_BRIDGE.writeText(hb)
 
 # Brand all Android app labels as SIMBridge.
 for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
