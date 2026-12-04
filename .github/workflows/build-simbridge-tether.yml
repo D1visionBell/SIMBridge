@@ -1,0 +1,89 @@
+name: Build SIMBridge from pinned Tether source
+
+on:
+  push:
+    branches:
+      - 'simbridge/**'
+    paths:
+      - 'upstream/tether'
+      - '.gitmodules'
+      - 'patches/tether/**'
+      - '.github/workflows/build-simbridge-tether.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simbridge-tether-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android companion build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout pinned source
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Apply SIMBridge companion overlay
+        run: python3 patches/tether/apply-simbridge-companion.py
+      - name: Build Android APK
+        working-directory: upstream/tether/android
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+      - name: Upload companion APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: SIMBridge-Tether-1.3.3-Android-companion
+          path: upstream/tether/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: iOS client build
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Checkout pinned source
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Apply SIMBridge iOS identity overlay
+        run: python3 patches/tether/apply-simbridge-ios.py
+      - name: Build iOS app (unsigned)
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project upstream/tether/ios/Tether.xcodeproj -list
+          DERIVED="$RUNNER_TEMP/SimBridgeTetherDerived"
+          xcodebuild \
+            -project upstream/tether/ios/Tether.xcodeproj \
+            -scheme Tether \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
+            build
+          APP="$DERIVED/Build/Products/Release-iphoneos/Tether.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          /usr/bin/ditto "$APP" "$RUNNER_TEMP/ipa/Payload/SIMBridge.app"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ipa/Payload" "$GITHUB_WORKSPACE/SIMBridge-Tether-unsigned.ipa"
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: SIMBridge-Tether-1.3.3-iOS-unsigned
+          path: SIMBridge-Tether-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
