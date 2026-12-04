@@ -472,23 +472,23 @@ for values_file in (STRINGS, STRINGS_FA):
 co=CONNECT_ORDER.read_text()
 co=once(co,'''fun connectInOrder(e: AdbEndpoints, tlsSupported: Boolean, legacyEnabled: Boolean, legacyPort: Int, log: (String) -> Unit = {}): String? {
     if (tlsSupported) {
-        try { if (e.connectTls()) return "tls" } catch (t: Throwable) { log("wireless debugging connect failed: \${t.message}") }
+        try { if (e.connectTls()) return "tls" } catch (t: Throwable) { log("wireless debugging connect failed: ${t.message}") }
     }
     if (legacyEnabled) {
-        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: \${t.message}") }
+        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: ${t.message}") }
     }
     return null
 }''',
 '''fun connectInOrder(e: AdbEndpoints, tlsSupported: Boolean, legacyEnabled: Boolean, legacyPort: Int,
                    preferLegacy: Boolean = false, log: (String) -> Unit = {}): String? {
     if (preferLegacy && legacyEnabled) {
-        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: \${t.message}") }
+        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: ${t.message}") }
     }
     if (tlsSupported) {
-        try { if (e.connectTls()) return "tls" } catch (t: Throwable) { log("wireless debugging connect failed: \${t.message}") }
+        try { if (e.connectTls()) return "tls" } catch (t: Throwable) { log("wireless debugging connect failed: ${t.message}") }
     }
     if (legacyEnabled && !preferLegacy) {
-        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: \${t.message}") }
+        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: ${t.message}") }
     }
     return null
 }''',"legacy-first connection order")
