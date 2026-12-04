@@ -291,10 +291,10 @@ ad=once(ad,'''    private fun discover(type: String, timeoutSec: Long): Pair<Str
         reset()
         val local = get(ctx)
         var connected = false
-        repeat(12) {
+        for (attempt in 1..12) {
             if (runCatching { local.connect("127.0.0.1", port) }.getOrDefault(false)) {
                 connected = true
-                return@repeat
+                break
             }
             Thread.sleep(500)
         }
@@ -420,7 +420,11 @@ ls=once(ls,'''class BootReceiver : BroadcastReceiver() {
 '''class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            (context.applicationContext as? TetherApp)?.prefs?.edit()?.putBoolean(Adb.PREF_LEGACY, false)?.apply()
+            (context.applicationContext as? TetherApp)?.prefs?.edit()
+                ?.putBoolean(Adb.PREF_LEGACY, false)
+                ?.remove(Adb.PREF_LEGACY_BIND)
+                ?.remove(Adb.PREF_ORIG_ADB_ENABLED)
+                ?.apply()
         }
         Log.i("Tether", "boot/update: \${intent.action}")''',"clear non-persistent TCP mode after reboot")
 LINK_SERVICE.write_text(ls)
