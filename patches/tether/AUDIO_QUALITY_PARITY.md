@@ -34,6 +34,12 @@ Pinned Tether source currently uses:
 
 These differences are concrete A/B candidates. Do not blindly switch the Samsung default: test the full capture/injection/mode combination because individual attributes can interact with Samsung's audio policy.
 
+## Current SIMBridge patch status
+
+The current migration overlay now selects `VOICE_DOWNLINK` first on Samsung devices (with the original interception and other capture methods retained as fallbacks). On Android 14+, it also tries an iTell-compatible `AudioTrack` using `USAGE_CALL_ASSISTANT` and `FLAG_CALL_REDIRECTION`, with a preferred telephony output device. This path is accepted only when Android reports `TYPE_TELEPHONY`; otherwise it is released and the existing injection methods are tried. Non-Samsung routing remains unchanged.
+
+This is a guarded compatibility experiment, not yet proof of audio parity. SIMBridge deliberately does not enable `MODE_CALL_REDIRECT` on Samsung by default because Tether's prior A54/A73 testing documented downlink regressions in that mode. It also does not copy iTell's call-volume or microphone-state side effects.
+
 ## Implementation and measurement sequence
 
 1. Preserve the current Tether profile as a control.
