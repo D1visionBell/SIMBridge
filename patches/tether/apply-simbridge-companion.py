@@ -247,7 +247,7 @@ ca=once(ca,'''    private fun buildTrack(rate: Int, usage: Int, lowLatency: Bool
         return AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(usage)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setFlags(flags).build())''',"AudioTrack flags")
-CALL_AUDIO.writeText(ca)
+CALL_AUDIO.write_text(ca)
 
 vt=VENDOR_TEST.read_text()
 vt=once(vt,'''        assertEquals(listOf("intercept", "voice_downlink", "telephony_rx", "voice_call"), CallAudio.captureMethodsFor(33))
