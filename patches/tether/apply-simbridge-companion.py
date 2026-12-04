@@ -19,6 +19,8 @@ SCREEN=ROOT/"android/app/src/main/java/app/tether/ui/Screen.kt"
 CALL_TEST=ROOT/"android/app/src/test/java/app/tether/screens/PhoneCallScreenTest.kt"
 HELPER_MAIN=ROOT/"android/helper/src/main/java/app/tether/helper/HelperMain.kt"
 HELPER_BRIDGE=ROOT/"android/app/src/main/java/app/tether/audio/HelperBridge.kt"
+CALL_AUDIO=ROOT/"android/helper/src/main/java/app/tether/helper/CallAudio.kt"
+VENDOR_TEST=ROOT/"android/helper/src/test/java/app/tether/helper/VendorKeysTest.kt"
 
 def once(t,a,b,label):
     n=t.count(a)
@@ -182,6 +184,81 @@ hb=once(hb,'''    fun launchCommand(): String {
             "</dev/null >/data/local/tmp/simbridge-helper.log 2>&1 &); sleep 1; echo launched"
     }''',"shell helper launch command")
 HELPER_BRIDGE.write_text(hb)
+
+# Samsung audio route parity with iTell: VOICE_DOWNLINK capture and guarded CALL_ASSISTANT injection.
+ca=CALL_AUDIO.read_text()
+ca=once(ca,'''    val captureMethods: List<String> get() = captureMethodsFor(Build.VERSION.SDK_INT)
+    val injectMethods: List<String> get() = injectMethodsFor(Build.VERSION.SDK_INT) { interceptInjectDead }''',
+'''    val captureMethods: List<String> get() = captureMethodsFor(Build.VERSION.SDK_INT, Build.MANUFACTURER.equals("samsung", true))
+    val injectMethods: List<String> get() = injectMethodsFor(Build.VERSION.SDK_INT, Build.MANUFACTURER.equals("samsung", true)) { interceptInjectDead }''',
+"Samsung audio method selection")
+ca=once(ca,'''    fun captureMethodsFor(sdk: Int): List<String> = when {
+        sdk >= FULL_SDK_AUDIO -> listOf("intercept", "voice_downlink", "telephony_rx", "voice_call")
+        sdk >= MIN_SDK_AUDIO -> listOf("voice_downlink", "voice_call", "telephony_rx")
+        else -> emptyList()
+    }
+
+    /** [injectMethods] on Android [sdk], best first; [interceptDead] is asked only on 13+. */
+    fun injectMethodsFor(sdk: Int, interceptDead: () -> Boolean): List<String> = when {
+        sdk >= FULL_SDK_AUDIO -> UplinkRoutes.injectOrder(listOf("intercept", "telephony_tx", "policy_mix"), interceptDead())
+        sdk >= MIN_SDK_AUDIO -> listOf("telephony_tx")
+        else -> emptyList()
+    }''',
+'''    fun captureMethodsFor(sdk: Int, samsung: Boolean = false): List<String> = when {
+        sdk >= FULL_SDK_AUDIO && samsung -> listOf("voice_downlink", "intercept", "telephony_rx", "voice_call")
+        sdk >= FULL_SDK_AUDIO -> listOf("intercept", "voice_downlink", "telephony_rx", "voice_call")
+        sdk >= MIN_SDK_AUDIO -> listOf("voice_downlink", "voice_call", "telephony_rx")
+        else -> emptyList()
+    }
+
+    /** [injectMethods] on Android [sdk], best first; [interceptDead] is asked only on 13+. */
+    fun injectMethodsFor(sdk: Int, samsung: Boolean = false, interceptDead: () -> Boolean): List<String> = when {
+        sdk >= 34 && samsung -> UplinkRoutes.injectOrder(listOf("call_assistant", "intercept", "telephony_tx", "policy_mix"), interceptDead())
+        sdk >= FULL_SDK_AUDIO -> UplinkRoutes.injectOrder(listOf("intercept", "telephony_tx", "policy_mix"), interceptDead())
+        sdk >= MIN_SDK_AUDIO -> listOf("telephony_tx")
+        else -> emptyList()
+    }''',"Samsung call-audio route order")
+ca=once(ca,'if (method != "telephony_tx") return openInjectOnce(method, rate, bufferMs, lowLatency = false)',
+'''if (method !in listOf("telephony_tx", "call_assistant")) return openInjectOnce(method, rate, bufferMs, lowLatency = false)''',
+"call assistant route validation")
+ca=once(ca,'''            "telephony_tx" -> buildTrack(rate, AudioAttributes.USAGE_MEDIA, lowLatency = lowLatency).also { t ->
+                val dev = telephonyDevice(true) ?: run { t.release(); error("no telephony output device") }
+                if (!t.setPreferredDevice(dev)) { t.release(); error("setPreferredDevice refused") }
+            }''',
+'''            "call_assistant" -> buildTrack(rate, AudioAttributes.USAGE_CALL_ASSISTANT, lowLatency = lowLatency,
+                flags = AudioAttributes.FLAG_CALL_REDIRECTION).also { t ->
+                val dev = telephonyDevice(true) ?: run { t.release(); error("no telephony output device") }
+                if (!t.setPreferredDevice(dev)) { t.release(); error("call-assistant setPreferredDevice refused") }
+            }
+            "telephony_tx" -> buildTrack(rate, AudioAttributes.USAGE_MEDIA, lowLatency = lowLatency).also { t ->
+                val dev = telephonyDevice(true) ?: run { t.release(); error("no telephony output device") }
+                if (!t.setPreferredDevice(dev)) { t.release(); error("setPreferredDevice refused") }
+            }''',"call assistant AudioTrack")
+ca=once(ca,'''        if (method == "telephony_tx" && type >= 0 && type != AudioDeviceInfo.TYPE_TELEPHONY) {''',
+'''        if ((method == "telephony_tx" && type >= 0 && type != AudioDeviceInfo.TYPE_TELEPHONY) ||
+            (method == "call_assistant" && type != AudioDeviceInfo.TYPE_TELEPHONY)) {''',"call assistant route guard")
+ca=once(ca,'''    private fun buildTrack(rate: Int, usage: Int, lowLatency: Boolean = true): AudioTrack {
+        val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        return AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(usage)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())''',
+'''    private fun buildTrack(rate: Int, usage: Int, lowLatency: Boolean = true, flags: Int = 0): AudioTrack {
+        val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        return AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(usage)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setFlags(flags).build())''',"AudioTrack flags")
+CALL_AUDIO.writeText(ca)
+
+vt=VENDOR_TEST.read_text()
+vt=once(vt,'''        assertEquals(listOf("intercept", "voice_downlink", "telephony_rx", "voice_call"), CallAudio.captureMethodsFor(33))
+        assertEquals(listOf("intercept", "telephony_tx", "policy_mix"), CallAudio.injectMethodsFor(36) { false })''',
+'''        assertEquals(listOf("intercept", "voice_downlink", "telephony_rx", "voice_call"), CallAudio.captureMethodsFor(33))
+        assertEquals(listOf("voice_downlink", "intercept", "telephony_rx", "voice_call"), CallAudio.captureMethodsFor(37, samsung = true))
+        assertEquals(listOf("call_assistant", "intercept", "telephony_tx", "policy_mix"), CallAudio.injectMethodsFor(37, samsung = true) { false })
+        assertEquals(listOf("intercept", "telephony_tx", "policy_mix"), CallAudio.injectMethodsFor(36) { false })''',
+"Samsung iTell audio profile tests")
+CALL_AUDIO.write_text(ca)
+VENDOR_TEST.write_text(vt)
 
 # Brand all Android app labels as SIMBridge.
 for values_file in (ROOT/"android/app/src/main/res").glob("values*/strings.xml"):
