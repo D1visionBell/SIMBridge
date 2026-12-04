@@ -31,7 +31,7 @@ m=re.sub(r'\s*<service\s+android:name="\.telecom\.TetherScreeningService".*?</se
 m=re.sub(r'\s*<receiver\s+android:name="\.telecom\.MissedCallReceiver".*?</receiver>','',m,count=1,flags=re.S)
 m=re.sub(r'\s*<meta-data android:name="android.telecom.IN_CALL_SERVICE_UI"[^>]*/>','',m,count=1)
 m=once(m,'    <uses-permission android:name="android.permission.INTERNET" />',
-       '    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />\n    <uses-permission android:name="android.permission.INTERNET" />',"Call Companion permissions")
+       '    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />\n    <uses-permission android:name="android.permission.MANAGE_ONGOING_CALLS" />\n    <uses-permission android:name="android.permission.INTERNET" />',"Call Companion permissions")
 ET.fromstring(m)
 MANIFEST.write_text(m)
 
@@ -124,15 +124,13 @@ insert='''        /**
             return try {
                 val appOp = adb.shell("appops set $pkg MANAGE_ONGOING_CALLS allow 2>&1; echo __exit:$?")
                 if (!appOp.contains("__exit:0")) return "companion app-op failed: $appOp"
-                val bootId = File("/proc/sys/kernel/random/boot_id").readText().trim()
-                val prefs = ctx.getSharedPreferences("simbridge_companion", Context.MODE_PRIVATE)
-                if (prefs.getString("companion_boot_id", null) == bootId) {
-                    return "companion app-op ready; Telecom allowlist already applied this boot"
-                }
+                // This Telecom command is a shell/test override and its in-memory allowlist can be lost
+                // when Telecom restarts, not only on reboot. Remove then add to keep one entry and reconcile it.
+                val remove = adb.shell("cmd telecom add-or-remove-call-companion-app $pkg 0 2>&1; echo __exit:$?")
+                if (!remove.contains("__exit:0")) return "Telecom companion allowlist cleanup failed: $remove"
                 val telecom = adb.shell("cmd telecom add-or-remove-call-companion-app $pkg 1 2>&1; echo __exit:$?")
                 if (telecom.contains("__exit:0")) {
-                    prefs.edit().putString("companion_boot_id", bootId).apply()
-                    "companion app-op and Telecom allowlist ready"
+                    "companion app-op and Telecom allowlist reconciled"
                 } else {
                     "Telecom companion allowlist failed: $telecom"
                 }
@@ -244,6 +242,7 @@ assert "ROLE_DIALER" not in MAIN.read_text()
 assert "requestDialerRole" not in MAIN.read_text()
 assert "IN_CALL_SERVICE_UI" not in MANIFEST.read_text()
 assert "android.permission.CALL_COMPANION_APP" in MANIFEST.read_text()
+assert "android.permission.MANAGE_ONGOING_CALLS" in MANIFEST.read_text()
 assert "MANAGE_ONGOING_CALLS allow" in ADB.read_text()
 assert "cmd telecom add-or-remove-call-companion-app" in ADB.read_text()
 print("SIMBridge Call Companion patch applied: no default-dialer request, non-UI InCallService, boot-scoped Telecom provisioning.")
