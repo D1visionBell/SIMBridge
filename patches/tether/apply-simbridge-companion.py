@@ -322,7 +322,7 @@ ad=once(ad,'''    private fun discover(type: String, timeoutSec: Long): Pair<Str
             val adb = get(ctx)
             if (!adb.ensureConnected()) return "adbd not reachable; TCP mode may still be active"
             try { adb.openStream("usb:").close() }
-            catch (t: Throwable) { return "could not switch adbd to USB mode: \${t.message}" }
+            catch (t: Throwable) { return "could not switch adbd to USB mode: ${t.message}" }
         }
         val original = prefs?.getInt(PREF_ORIG_ADB_ENABLED, -1) ?: -1
         prefs?.edit()?.putBoolean(PREF_LEGACY, false)?.remove(PREF_LEGACY_BIND)?.apply()
