@@ -280,10 +280,12 @@ ad=once(ad,'''    private fun discover(type: String, timeoutSec: Long): Pair<Str
      */
     @Synchronized fun enableTcpKeep(port: Int): String {
         require(port in 1024..65535) { "invalid ADB TCP port" }
-        if (!ensureConnected()) throw IllegalStateException("pair over Wireless debugging first")
         val prefs = (ctx as? TetherApp)?.prefs ?: throw IllegalStateException("app preferences unavailable")
+        val alreadyEnabled = prefs.getBoolean(PREF_LEGACY, false)
+        if (alreadyEnabled && ensureConnected()) return prefs.getString(PREF_LEGACY_BIND, "already active") ?: "already active"
+        if (!ensureConnected()) throw IllegalStateException("pair over Wireless debugging first")
         val previousAdb = Settings.Global.getInt(ctx.contentResolver, Settings.Global.ADB_ENABLED, 0)
-        prefs.edit().putInt(PREF_ORIG_ADB_ENABLED, previousAdb).apply()
+        if (!alreadyEnabled) prefs.edit().putInt(PREF_ORIG_ADB_ENABLED, previousAdb).apply()
         val response = runCatching {
             openStream("tcpip:$port").use { stream -> stream.openInputStream().readBytes().toString(Charsets.UTF_8) }
         }.getOrDefault("")
