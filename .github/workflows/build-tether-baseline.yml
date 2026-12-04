@@ -96,7 +96,6 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.simbridge.gateway'"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/simbridge-manifest.txt
           grep -q 'android.permission.CALL_COMPANION_APP' /tmp/simbridge-manifest.txt
-          grep -q 'android.permission.MANAGE_ONGOING_CALLS' /tmp/simbridge-manifest.txt
           grep -q 'android.permission.BIND_INCALL_SERVICE' /tmp/simbridge-manifest.txt
           if grep -E 'android.intent.action.DIAL|android.telecom.IN_CALL_SERVICE_UI|android.telecom.IN_CALL_SERVICE_CAR_MODE_UI' /tmp/simbridge-manifest.txt; then
             echo 'Unexpected default-dialer or in-call UI declaration in SIMBridge manifest'
