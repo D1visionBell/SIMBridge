@@ -285,7 +285,7 @@ call_audio = CALL_AUDIO.read_text()
 call_audio = once(
     call_audio,
     '''            return launch(context, connectPort, method, interactive = true, onRootGranted = onRootGranted).let {''',
-    '''            if (method == Method.WIRELESS) CallCompanionProvisioning.provision(context)
+    '''            if (method == Method.WIRELESS) CallCompanionProvisioning.provision(context, connectPort)
             return launch(context, connectPort, method, interactive = true, onRootGranted = onRootGranted).let {''',
     "one-time provisioning in audio setup",
 )
@@ -325,15 +325,15 @@ internal object CallCompanionProvisioning {
     private const val PREFS = "simbridge_companion"
     private const val BOOT_ID = "companion_boot_id"
 
-    fun provision(context: Context): String {
-        val bootId = LocalAdb.shell(context, "cat /proc/sys/kernel/random/boot_id").trim()
+    fun provision(context: Context, connectPort: Int? = null): String {
+        val bootId = LocalAdb.shell(context, "cat /proc/sys/kernel/random/boot_id", connectPort).trim()
         if (bootId.isBlank()) throw IOException("Could not read Android boot_id")
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(BOOT_ID, null) == bootId) return "Call Companion already provisioned for this boot"
 
         val pkg = context.packageName
         fun run(command: String, label: String) {
-            val output = LocalAdb.shell(context, "$command 2>&1; echo __exit:\\$?")
+            val output = LocalAdb.shell(context, "$command 2>&1; echo __exit:\\$?", connectPort)
             if (!output.contains("__exit:0")) throw IOException("$label failed: $output")
         }
         run("appops set $pkg MANAGE_ONGOING_CALLS allow", "MANAGE_ONGOING_CALLS AppOp")
