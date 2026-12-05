@@ -127,3 +127,21 @@ Run [47402107776](https://github.com/D1visionBell/SIMBridge/actions/runs/4740210
 README.fa.md، README.md، AGENTS.md، THIRD_PARTY.md، AndroidManifest.xml، CallAudioServer.kt، ShizukuAudioLauncher.kt، LocalAdb.kt، UsbAudioAuthorization.kt، ios/README.md، CallAudio.swift، RelayWire.swift، docs/protocol-v1.md، docs/security.md و tests/protocol-v1.json.
 
 این سند تحلیل سورس و نقشهٔ راه است، نه ادعای تکمیل پیاده‌سازی یا تست روی گوشی.
+
+
+---
+
+## تصمیم معماری جدید — ۵ دسامبر ۲۰۲۶
+
+با تصمیم کاربر، پایهٔ اصلی توسعه از Tether به **EZcall** تغییر کرد:
+
+- سورس EZcall به‌صورت submodule در `upstream/ezcall` و روی Commit ثابت‌شده نگهداری می‌شود.
+- Tether حذف نمی‌شود؛ فقط منبع مکمل برای قابلیت‌های غایب یا ضعیف‌تر EZcall خواهد بود.
+- iTell معیار مقایسهٔ کیفیت و رفتار محصول است، نه پایهٔ کپی‌برداری.
+- Wireless Debugging برای Provisioning اولیه مجاز است؛ ارتباط روزمرهٔ دو گوشی باید BLE باشد.
+- تغییر Default Dialer اندروید ممنوع است. مسیر Dialer UI و درخواست ROLE_DIALER در EZcall باید با Call Companion غیر UI جایگزین شود.
+- TestFlight از مسیر تحویل حذف است؛ خروجی iOS باید IPA قابل نصب با Sideloadly باشد.
+
+سورس EZcall در Commit پین‌شده، Opus تک‌کانالهٔ 48 kHz با فریم‌های 20 ms، پروتکل رمزنگاری‌شدهٔ BLE، QR pairing، SMS، مخاطبان، مدیریت SIM و CallKit را مستند می‌کند. مستند خود EZcall می‌گوید پس از Restart اندروید، برای راه‌اندازی دوبارهٔ صوت باید Wireless Debugging فعال و Audio دوباره شروع شود؛ این محدودیت تا زمان تست واقعی A54 نباید پنهان یا به‌عنوان «کاملاً یک‌بار برای همیشه» توصیف شود.
+
+جزئیات منبع و قیود تطبیق در [UPSTREAM_EZCALL.md](../UPSTREAM_EZCALL.md) ثبت شده است.
