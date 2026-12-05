@@ -447,7 +447,7 @@ legacy_methods = '''    fun shellLegacy(context: Context, command: String, port:
         val adb = Connection(key())
         try {
             adb.setApi(Build.VERSION.SDK_INT)
-            adb.setTimeout(2, TimeUnit.SECONDS)
+            adb.setTimeout(4, TimeUnit.SECONDS)
             if (!adb.connect("127.0.0.1", port)) throw IOException("Local ADB port $port refused the connection")
             val nonce = AdbIdentity.newNonce()
             exec(adb, AdbIdentity.command(
