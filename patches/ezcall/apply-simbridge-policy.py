@@ -587,7 +587,7 @@ RELAY_BLE = once(
 )
 RELAY_BLE = once(
     RELAY_BLE,
-    "lanPcm = audioRouteV2 && channel.supportsLanAudio() && channel.supportsLanPcm(),",
+    "lanPcm = false)",
     "lanPcm = false,",
     "force BLE Opus audio on Android",
 )
