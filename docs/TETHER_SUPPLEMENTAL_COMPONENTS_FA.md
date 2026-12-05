@@ -53,3 +53,13 @@ Patchهای Tether برای انتخاب مسیرهای VOICE_DOWNLINK و AudioT
 - صدای دوطرفه روی BLE با Wi-Fi خاموش کار کند.
 - خاموش‌بودن Wireless Debugging پس از Provisioning و رفتار پس از reboot جداگانه تست شود.
 - کیفیت صدا با iTell روی همان A54 مقایسه شود.
+
+
+## منابع رسمی Android
+
+- [TelecomManager.hasManageOngoingCallsPermission](https://developer.android.com/reference/android/telecom/TelecomManager#hasManageOngoingCallsPermission())
+- [CompanionDeviceManager](https://developer.android.com/reference/android/companion/CompanionDeviceManager)
+- [AssociationRequest.DEVICE_PROFILE_WATCH](https://developer.android.com/reference/android/companion/AssociationRequest#DEVICE_PROFILE_WATCH)
+- [AOSP Companion device profiles](https://source.android.com/docs/core/connect/companion-device-profile)
+
+این مستندات مسیر CDM را برای companionهای پوشیدنی توضیح می‌دهند؛ به همین دلیل SIMBridge نباید بدون احراز شرایط، iPhone را با پروفایل Watch یا Glasses ثبت کند.
