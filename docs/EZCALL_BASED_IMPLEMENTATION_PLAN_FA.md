@@ -97,16 +97,16 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 
 ## تاریخچهٔ پایه
 
-- شاخهٔ جدید: `simbridge/ezcall-foundation`
-- نقطهٔ شروع: SIMBridge commit `90e31e44e9e62bfdb2285b373112fc25ad3a68dc`
+- شاخهٔ جدید: `simbridge/ezcall-mainline`
+- نقطهٔ شروع: SIMBridge commit `1fa902046d6ac40e954f5132ec87430f5ee1c087`
 - EZcall submodule pin: `f7a772f01a055a6c599d4be10a68c88bfef6883c`
-- Tether submodule حفظ شده است: `upstream/tether`
+- Tether submodule حفظ شده است: `upstream/tether` (Commit `d1f97d3fc73b1910890a1073060bf06e0a85a5e8`)
 - شاخهٔ `main` تغییر داده نشده است.
 
 
 ## پیشرفت پیاده‌سازی EZcall foundation — 2026-12-05
 
-- شاخهٔ مستقل `simbridge/ezcall-foundation` ساخته شد؛ `main` دست‌نخورده است.
+- شاخهٔ مستقل `simbridge/ezcall-mainline` مستقیماً از `main` ساخته شد؛ `main` دست‌نخورده است.
 - EZcall روی Commit ثابت `f7a772f01a055a6c599d4be10a68c88bfef6883c` در `upstream/ezcall` اضافه شد.
 - Tether در `upstream/tether` به‌عنوان مرجع ثانویه حفظ شد.
 - Overlay Android در `patches/ezcall/apply-simbridge-policy.py` اضافه شد: حذف ACTION_DIAL و درخواست ROLE_DIALER، حذف UI تماس جایگزین، تبدیل InCallService به non-UI، تعریف Call Companion، Provisioning با Wireless Debugging بعد از Pairing و شناسهٔ برنامهٔ `com.simbridge.gateway`.
