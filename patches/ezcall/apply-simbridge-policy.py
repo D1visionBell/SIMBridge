@@ -572,8 +572,8 @@ RELAY.write_text(RELAY_ADB)
 # Force Android call media to BLE: do not open the optional LAN/UDP audio server.
 RELAY_BLE = RELAY.read_text()
 RELAY_BLE, lan_removed = re.subn(
-    r"(?ms)^\\s*closeLanAudio\\(\\)\\s*\\n\\s*if \\(audioRouteV2 && transport\\?\\.supportsLanAudio\\(\\) == true\\) \\{.*?^\\s*lanPcmNegotiated = lanPcm && lanAudio != null\\s*$",
-    "                    closeLanAudio()\\n                    lanPcmNegotiated = false",
+    r"(?ms)^\s*closeLanAudio\(\)\s*\n\s*if \(audioRouteV2 && transport\?\.supportsLanAudio\(\) == true\) \{.*?^\s*lanPcmNegotiated = lanPcm && lanAudio != null\s*$",
+    "                    closeLanAudio()\n                    lanPcmNegotiated = false",
     RELAY_BLE,
     count=1,
 )
