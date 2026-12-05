@@ -74,6 +74,87 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ezcall-build" \
             CODE_SIGNING_ALLOWED=NO build -quiet
 
+
+  simbridge-ezcall-android:
+    name: SIMBridge Android APK from EZcall
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Apply SIMBridge EZcall overlay
+        run: python3 patches/ezcall/apply-simbridge-ezcall.py
+      - name: Build and test SIMBridge Sender
+        working-directory: upstream/ezcall/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
+      - name: Verify SIMBridge package and no default dialer
+        run: |
+          APK=$(find upstream/ezcall/android/app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          test -n "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.simbridge.gateway'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/simbridge-manifest.txt
+          grep -q 'android.permission.CALL_COMPANION_APP' /tmp/simbridge-manifest.txt
+          if grep -E 'android.intent.action.DIAL|android.telecom.IN_CALL_SERVICE_UI' /tmp/simbridge-manifest.txt; then exit 1; fi
+          sha256sum "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simbridge-ezcall-android-apk
+          path: upstream/ezcall/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  simbridge-ezcall-ios:
+    name: SIMBridge unsigned IPA from EZcall
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Apply SIMBridge EZcall overlay
+        run: python3 patches/ezcall/apply-simbridge-ezcall.py
+      - name: Verify Swift protocol and audio checks
+        working-directory: upstream/ezcall
+        run: |
+          xcrun --sdk macosx swiftc ios/ezcall/RelayWire.swift ios/ezcall/LocalData.swift ios/ezcall/SmsWorkflow.swift ios/ezcall/RelayPasscode.swift ios/Checks/WireCheck.swift -o "$RUNNER_TEMP/ezcall-wire-check"
+          "$RUNNER_TEMP/ezcall-wire-check" tests/protocol-v1.json tests/protocol-scenario.json
+          xcrun --sdk macosx swiftc ios/ezcall/RelayWire.swift ios/ezcall/CallAudio.swift ios/Checks/AudioJitterCheck.swift -o "$RUNNER_TEMP/ezcall-audio-check"
+          "$RUNNER_TEMP/ezcall-audio-check"
+      - name: Build SIMBridge iOS receiver
+        working-directory: upstream/ezcall
+        run: |
+          xcodebuild -project ios/ezcall.xcodeproj -scheme ezcall -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/simbridge-build" EZCALL_BUNDLE_IDENTIFIER=com.simbridge.ios EZCALL_CALLING_APP_ENTITLEMENTS=Ezcall.entitlements MARKETING_VERSION=0.1.21 CURRENT_PROJECT_VERSION=21 CODE_SIGNING_ALLOWED=NO build -quiet
+      - name: Package and verify unsigned SIMBridge IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/simbridge-build/Build/Products/Release-iphoneos/ezcall.app"
+          test -d "$APP"
+          test "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" = com.simbridge.ios
+          test "$(plutil -extract CFBundleDisplayName raw "$APP/Info.plist")" = SIMBridge
+          mkdir -p "$RUNNER_TEMP/simbridge-ipa/Payload"
+          ditto "$APP" "$RUNNER_TEMP/simbridge-ipa/Payload/SIMBridge.app"
+          cd "$RUNNER_TEMP/simbridge-ipa"
+          ditto -c -k --norsrc --keepParent Payload SIMBridge-0.1.21-unsigned.ipa
+          shasum -a 256 SIMBridge-0.1.21-unsigned.ipa > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simbridge-ezcall-ios-unsigned-ipa
+          path: $RUNNER_TEMP/simbridge-ipa/*
+          if-no-files-found: error
+          retention-days: 14
+
   android:
     name: Android baseline APKs and tests
     runs-on: ubuntu-latest
