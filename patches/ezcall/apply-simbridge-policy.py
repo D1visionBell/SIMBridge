@@ -54,6 +54,7 @@ manifest = once(
     manifest,
     '    <uses-permission android:name="android.permission.READ_CONTACTS" />',
     '    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />\n'
+    '    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />\n'
     '    <uses-permission android:name="android.permission.READ_CONTACTS" />',
     "CALL_COMPANION_APP permission",
 )
