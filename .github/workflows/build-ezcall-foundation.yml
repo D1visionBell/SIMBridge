@@ -142,12 +142,12 @@ jobs:
           cd "$RUNNER_TEMP/simbridge-ipa"
           ditto -c -k --norsrc --keepParent Payload SIMBridge-iOS-0.1.22-unsigned.ipa
           unzip -tqq SIMBridge-iOS-0.1.22-unsigned.ipa
-          shasum -a 256 SIMBridge-iOS-0.1.21-unsigned.ipa > SHA256SUMS
+          shasum -a 256 SIMBridge-iOS-0.1.22-unsigned.ipa > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: SIMBridge-iOS-0.1.21-unsigned
+          name: SIMBridge-iOS-0.1.22-unsigned
           path: ${{ runner.temp }}/simbridge-ipa/
           if-no-files-found: error
           retention-days: 14
