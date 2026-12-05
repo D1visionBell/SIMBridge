@@ -152,6 +152,77 @@ if "ROLE_DIALER" in incall or "SenderDialerActivity" in incall or "setFullScreen
     raise SystemExit("InCallService still contains default-dialer UI behavior")
 INCALL.write_text(incall)
 
+# SIMBridge media is BLE-only. Keep the optional LAN audio path out of the active call route.
+RELAY = ROOT / "android/app/src/main/java/app/ezcall/android/RelayService.kt"
+relay = RELAY.read_text()
+relay = once(
+    relay,
+    '''                    closeLanAudio()
+                    if (audioRouteV2 && transport?.supportsLanAudio() == true) {
+                        lanAudio = LanAudio.listen(this@RelayService, key, onAudio = { path, packet ->
+                            val receivedAt = SystemClock.elapsedRealtime()
+                            handler.post {
+                                if (lanAudio === path && audioCommitted) callAudio?.receive(packet, receivedAt, wifi = true)
+                            }
+                        }, onFallback = { path, packet, expires ->
+                            handler.post {
+                                if (lanAudio === path && audioCommitted && !lanPcm) sendBluetoothAudio(packet, expires)
+                            }
+                        })
+                    }
+                    lanPcmNegotiated = lanPcm && lanAudio != null
+''',
+    '''                    closeLanAudio()
+                    // SIMBridge uses the dedicated BLE Audio RX/TX characteristics for all call media.
+                    lanPcmNegotiated = false
+''',
+    "disable Android LAN audio route",
+)
+relay = once(
+    relay,
+    '''                        .apply { if (lanPcmNegotiated) put(LanPcm.CAPABILITY, true) }
+                        .apply { lanAudio?.offer(this) }
+''',
+    "",
+    "remove LAN audio offer",
+)
+relay = once(
+    relay,
+    '''            lanPcm = audioRouteV2 && channel.supportsLanAudio() && channel.supportsLanPcm())''',
+    '''            lanPcm = false)''',
+    "force BLE PCM framing",
+)
+if "LanAudio.listen" in relay or "lanPcm = audioRouteV2" in relay:
+    raise SystemExit("Android relay still enables LAN media")
+RELAY.write_text(relay)
+
+IOS_RELAY = ROOT / "ios/ezcall/RelayController.swift"
+ios = IOS_RELAY.read_text()
+ios = once(ios, "        let lanPCM = session != nil && start.lan_pcm_10 == true",
+          "        let lanPCM = false", "force iOS BLE media")
+ios = once(
+    ios,
+    '''            if audioSession != nil, let hosts = start.lan_hosts, let port = start.lan_port {
+                lanAudio = LanAudio(hosts: hosts, port: port, key: key, onAudio: { [weak self] packet in
+                    guard let self, self.audioStreamID == streamID else { return }
+                    self.receiveCallAudio(packet, over: .wifi)
+                }, onFallback: { [weak self] packet, expires in
+                    guard !lanPCM, let self, self.audioStreamID == streamID else { return }
+                    self.queueBluetoothAudio(packet, readyAt: expires.advanced(by: .zero - CallAudio.microphoneBudget), expires: expires)
+                }, onPCMPreferred: { [weak audio] preferred in
+                    audio?.setLANPCMPreferred(lanPCM && preferred)
+                })
+            }
+''',
+    '''            // SIMBridge keeps call media on the authenticated BLE audio characteristics.
+            lanAudio = nil
+''',
+    "disable iOS LAN media route",
+)
+if "let lanPCM = session != nil" in ios or "lanAudio = LanAudio(" in ios:
+    raise SystemExit("iOS relay still enables LAN media")
+IOS_RELAY.write_text(ios)
+
 # Provision Call Companion once the user explicitly completes Wireless debugging pairing.
 pairing = PAIRING.read_text()
 pairing = once(
@@ -224,5 +295,9 @@ assert "IN_CALL_SERVICE_UI" not in manifest
 assert "ROLE_DIALER" not in main and "requestPhoneRole" not in main
 assert "ROLE_DIALER" not in incall and "SenderDialerActivity" not in incall
 assert "CallCompanionAccess.isEnabled(context)" in incall
+relay = RELAY.read_text()
+ios = IOS_RELAY.read_text()
+assert "LanAudio.listen" not in relay and "lanPcm = false" in relay
+assert "let lanPCM = false" in ios and "lanAudio = LanAudio(" not in ios
 assert "MANAGE_ONGOING_CALLS allow" in (ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").read_text()
 print("SIMBridge EZcall policy overlay applied and verified")
