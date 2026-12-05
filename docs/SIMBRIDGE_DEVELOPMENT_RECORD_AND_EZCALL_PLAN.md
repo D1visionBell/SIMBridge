@@ -117,6 +117,10 @@ Notable architecture/features found:
 - EZcall's iOS README provides a TestFlight join link for EZcall itself; this does not add SIMBridge to TestFlight and does not grant SIMBridge access to EZcall's App Store Connect account.
 - Reuse concepts and independently authored compatible code only where licenses permit. Preserve notices and check dependency licenses before copying source files. Do not copy app identity, signing assets, credentials, or proprietary services.
 
+### Current public EZcall repository cross-check (2026-12-05)
+
+After inspecting the uploaded ZIP, the live public `ehsatn/EZcall` main branch was also checked. Its current main commit at review time is `f7a772f01a055a6c599d4be10a68c88bfef6883c` (2026-12-04, “Release iPhone build 94 and Android AutoFill”). Its Persian README advertises Sender 0.1.56, Receiver 0.1.39 and the iPhone TestFlight invitation. The README explicitly says call audio setup is optional but requires connecting the Sender to Wi-Fi and pairing EZcall through Wireless debugging; after setup, audio is carried over Bluetooth. Therefore it is not accurate to say the audio setup has no ADB/Wi-Fi step at all. The daily audio transport can be BLE after provisioning. The live README also describes encrypted direct BLE operation, QR pairing, up to eight saved pairings, up to 100 SMS records and 5,000 contacts. Use this live commit as the current comparison reference, not only the uploaded ZIP.
+
 ## 8. Proposed SIMBridge architecture using EZcall as a technical reference
 
 Keep SIMBridge as the product and its own repository. Do not make EZcall the upstream project or rename SIMBridge to EZcall.
