@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSET = ROOT / "assets" / "simbridge-app-icon.svg"
 ANDROID = ROOT / "upstream" / "ezcall" / "android"
 IOS = ROOT / "upstream" / "ezcall" / "ios"
+NATIVE_ANDROID = ROOT / "android-gateway"
+NATIVE_IOS = ROOT / "ios-client"
 
 if not ASSET.exists():
     raise SystemExit(f"Missing SIMBridge icon source: {ASSET}")
@@ -96,7 +98,43 @@ def main():
             old = IOS / "Ezcall.entitlements"
             if old.exists():
                 old.rename(ent)
-    print("SIMBridge Android/iOS identity and app icons applied.")
+    # The repository also ships the native SIMBridge gateway clients. Brand those
+    # actual app targets too; patching only the upstream EZcall tree leaves the
+    # installed Android launcher icon and iOS app icon untouched.
+    if NATIVE_ANDROID.exists():
+        manifest = NATIVE_ANDROID / "app/src/main/AndroidManifest.xml"
+        s = manifest.read_text(encoding="utf-8")
+        s = re.sub(r'android:label="[^"]+"', 'android:label="SIMBridge"', s, count=1)
+        s = re.sub(r'android:icon="[^"]+"', 'android:icon="@mipmap/simbridge_launcher"', s, count=1)
+        if 'android:icon=' not in s:
+            s = s.replace('<application\\n', '<application\\n        android:icon="@mipmap/simbridge_launcher"\\n')
+        s = re.sub(r'android:roundIcon="[^"]+"', 'android:roundIcon="@mipmap/simbridge_launcher"', s, count=1)
+        manifest.write_text(s, encoding="utf-8")
+        android_icons(NATIVE_ANDROID / "app/src/main/res")
+    if NATIVE_IOS.exists():
+        assets = NATIVE_IOS / "SimBridge/Assets.xcassets"
+        iconset = assets / "AppIcon.appiconset"
+        iconset.mkdir(parents=True, exist_ok=True)
+        cairosvg.svg2png(url=str(ASSET), write_to=str(iconset / "AppIcon.png"), output_width=1024, output_height=1024)
+        (iconset / "Contents.json").write_text(json.dumps({
+            "images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],
+            "info":{"author":"xcode","version":1}
+        }, indent=2) + "\\n", encoding="utf-8")
+        pbx = NATIVE_IOS / "SimBridge.xcodeproj/project.pbxproj"
+        if pbx.exists():
+            s = pbx.read_text(encoding="utf-8")
+            if "Assets.xcassets" not in s:
+                s = s.replace(
+                    'A00000000000000000000046 /* BLEPairingManager.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEPairingManager.swift; sourceTree = "<group>"; };',
+                    'A00000000000000000000046 /* BLEPairingManager.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEPairingManager.swift; sourceTree = "<group>"; };\\n    A00000000000000000000047 /* Assets.xcassets */ = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };'
+                )
+                s = s.replace('A00000000000000000000046,); path = SimBridge;', 'A00000000000000000000046, A00000000000000000000047,); path = SimBridge;')
+                s = s.replace('A00000000000000000000065,); runOnlyForDeploymentPostprocessing', 'A00000000000000000000065, A00000000000000000000066,); runOnlyForDeploymentPostprocessing')
+                s = s.replace('A00000000000000000000065 = { isa = PBXBuildFile; fileRef = A00000000000000000000046; };',
+                    'A00000000000000000000065 = { isa = PBXBuildFile; fileRef = A00000000000000000000046; };\\n    A00000000000000000000066 = { isa = PBXBuildFile; fileRef = A00000000000000000000047; };')
+            s = s.replace('MARKETING_VERSION = 0.1.24;', 'ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; MARKETING_VERSION = 0.1.24;')
+            pbx.write_text(s, encoding="utf-8")
+    print("SIMBridge branding applied to upstream and native Android/iOS app targets.")
 
 if __name__ == "__main__":
     main()
