@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.telecom.TelecomManager
 
-/** Eligibility check for the non-UI Call Companion path; it never requests ROLE_DIALER. */
+/** Eligibility check for the non-UI Call Companion path; Samsung Phone keeps call UI ownership. */
 internal object CallCompanionAccess {
     fun isEnabled(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
