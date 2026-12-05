@@ -105,7 +105,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ezcall-derived" \
             EZCALL_BUNDLE_IDENTIFIER=com.simbridge.ios \
-            INFOPLIST_KEY_CFBundleDisplayName=SIMBridge \
+            MARKETING_VERSION=0.1.21 CURRENT_PROJECT_VERSION=21 \
             CODE_SIGN_ENTITLEMENTS= CODE_SIGNING_ALLOWED=NO build
 
       - name: Package unsigned SIMBridge IPA for Sideloadly
@@ -115,6 +115,8 @@ jobs:
           test -d "$app"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.simbridge.ios
           test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = SIMBridge
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 0.1.21
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 21
           test ! -e "$app/embedded.mobileprovision"
           test ! -e "$app/_CodeSignature"
           xcrun lipo "$app/ezcall" -verify_arch arm64
