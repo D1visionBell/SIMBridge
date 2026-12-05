@@ -73,7 +73,7 @@ The log does not identify the exact app version. Do not attribute these runtime 
 1. Keep Samsung Phone as ROLE_DIALER; implement the non-UI CompanionCalls path.
 2. Apply MANAGE_ONGOING_CALLS app-op and Telecom companion allowlist from the shell helper, guarded by boot_id.
 3. Build an independently authored ShellMain/ShellBinderProvider equivalent so the shell audio process can be managed and recovered without making Wireless Debugging a permanent runtime requirement.
-4. Preserve an opt-in ADB recovery mode. Do not open TCP 5555 by default; first verify whether it is bound beyond loopback and provide explicit user consent.
+4. Investigate keepAdbOn/adbKeep and any ADB recovery option. Do not assume TCP 5555 is used; do not implement or enable it unless the actual behavior and bind scope are verified and the user explicitly opts in.
 5. Add an experimental A54 audio profile using VOICE_DOWNLINK capture and CALL_ASSISTANT/CALL_REDIRECTION injection, with MODE_CALL_REDIRECT guarded and restored. Keep the existing Tether Samsung-safe profile as fallback.
 6. Compare MediaCodec Opus with Tether's Concentus and measure both listeners before changing defaults.
 7. Test the native ALSA path only as a separate backend, based on A54 probe results. Do not copy libitellpcm.so.
@@ -82,7 +82,7 @@ The log does not identify the exact app version. Do not attribute these runtime 
 
 High confidence: manifest permissions/components, shell interface names, ensureCompanion command strings and boot_id guard, MediaCodec Opus usage, presence and broad capability of libitellpcm.so.
 
-Medium confidence: exact shell Binder startup lifecycle, how adbKeep toggles the underlying Android settings, and whether TCP 5555 binds to all network interfaces.
+Medium confidence: exact shell Binder startup lifecycle and the reported keepAdbOn background behavior. Unknown: whether adbKeep re-enables Wireless Debugging, opens TCP 5555, or uses another recovery transport; no bind address or network exposure has been verified.
 
 Runtime-observed but version-uncertain: A54 source 3/device 18, CALL_ASSISTANT track attributes, MODE_CALL_REDIRECT and queue metrics.
 
