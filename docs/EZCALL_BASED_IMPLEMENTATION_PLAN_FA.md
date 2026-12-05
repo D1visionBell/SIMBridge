@@ -110,7 +110,7 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 - شاخهٔ مستقل `simbridge/ezcall-mainline` مستقیماً از `main` ساخته شد؛ `main` دست‌نخورده است. PR آزمایشی شمارهٔ 3: https://github.com/D1visionBell/SIMBridge/pull/3
 - EZcall روی Commit ثابت `f7a772f01a055a6c599d4be10a68c88bfef6883c` در `upstream/ezcall` اضافه شد.
 - Tether در `upstream/tether` به‌عنوان مرجع ثانویه حفظ شد.
-- Overlay Android در `patches/ezcall/apply-simbridge-policy.py` اضافه شد: حذف ACTION_DIAL و درخواست ROLE_DIALER، حذف تمام ورودی‌های SenderDialerActivity از Manifest، MainActivity و RelayService notification، تبدیل InCallService به non-UI، تعریف Call Companion، Provisioning با Wireless Debugging بعد از Pairing و شناسهٔ برنامهٔ `com.simbridge.gateway`.
+- Overlay Android در `patches/ezcall/apply-simbridge-policy.py` اضافه شد: حذف ACTION_DIAL و درخواست ROLE_DIALER، حذف SenderDialerActivity از سورس و تمام ورودی‌های آن از Manifest، MainActivity و RelayService notification، تبدیل InCallService به non-UI، تعریف Call Companion، Provisioning با Wireless Debugging بعد از Pairing و شناسهٔ برنامهٔ `com.simbridge.gateway`.
 - Call Companion provisioning اکنون boot_id را ذخیره می‌کند تا در هر boot فقط یک بار AppOp و Telecom allowlist را ثبت کند؛ در شروع اولیهٔ CallAudio با connectPort انتخاب‌شده نیز بررسی می‌شود.
 - Overlay صوتی، مسیر LAN/Wi-Fi را در Android و iOS غیرفعال می‌کند تا رسانه فقط روی BLE باشد.
 - Overlay iOS در `patches/ezcall/apply-simbridge-ios.py` اضافه شد: حذف وابستگی Widget/AutoFill از اپ اصلی و تغییر نام برنامه به SIMBridge برای IPA قابل نصب با Sideloadly.
