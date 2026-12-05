@@ -43,6 +43,10 @@ internal object AdbRecovery {
                     "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS", connectPort),
                 "grant WRITE_SECURE_SETTINGS"
             )
+            if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) !=
+                PackageManager.PERMISSION_GRANTED) {
+                throw IOException("WRITE_SECURE_SETTINGS was not granted to SIMBridge")
+            }
             requireSuccess(
                 checkedShell(context,
                     "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS allow", connectPort),
