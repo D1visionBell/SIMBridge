@@ -124,7 +124,7 @@ if "testflight.apple.com" in policy.lower() or "ehsatn.github.io/EZcall" in poli
 POLICY.write_text(policy)
 
 # Keep Siri shortcuts, but remove AutoFill and App Group entitlements for Personal Team signing.
-ENTITLEMENTS = ROOT / "upstream/ezcall/ios/SimBridge.entitlements"
+ENTITLEMENTS = ROOT / "ios/SimBridge.entitlements"
 ENTITLEMENTS.write_text("""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -132,7 +132,7 @@ ENTITLEMENTS.write_text("""<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 """)
 
-# The Sideloadly build deliberately has no App Groups, Siri, default-calling,
-# messaging-app or credential-provider entitlement. Core BLE, SMS relay and
-# CallKit remain in the main app; widgets/Autofill/Siri are excluded.
+# The Sideloadly build has no App Groups, default-calling, messaging-app or
+# credential-provider entitlement. The Siri entitlement is retained for the
+# app's shortcut integration; BLE, SMS relay and CallKit remain in the main app.
 print("SIMBridge iOS Personal Team policy overlay applied")
