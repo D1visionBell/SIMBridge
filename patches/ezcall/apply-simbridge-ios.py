@@ -102,6 +102,15 @@ if "TestFlight" in swift or "RequiredUpdateView" in swift or "PasscodeAutoFillPe
     raise SystemExit("iOS app still exposes TestFlight or unavailable AutoFill UI")
 APP.write_text(swift)
 
+# Keep Siri shortcuts, but remove AutoFill and App Group entitlements for Personal Team signing.
+ENTITLEMENTS = ROOT / "upstream/ezcall/ios/SimBridge.entitlements"
+ENTITLEMENTS.write_text("""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>com.apple.developer.siri</key><true/>
+</dict></plist>
+""")
+
 # The Sideloadly build deliberately has no App Groups, Siri, default-calling,
 # messaging-app or credential-provider entitlement. Core BLE, SMS relay and
 # CallKit remain in the main app; widgets/Autofill/Siri are excluded.
