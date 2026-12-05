@@ -1,5 +1,7 @@
 name: Build EZcall foundation and SIMBridge migration experiments
 
+# Public-repository CI: standard GitHub-hosted runners; no paid larger runners required.
+
 on:
   push:
     branches:
