@@ -9,6 +9,7 @@ import re
 import xml.etree.ElementTree as ET
 
 ROOT = Path("upstream/ezcall")
+PATCHES = Path(__file__).resolve().parents[2] / "patches/ezcall"
 MANIFEST = ROOT / "android/app/src/main/AndroidManifest.xml"
 MAIN = ROOT / "android/app/src/main/java/app/ezcall/android/MainActivity.kt"
 INCALL = ROOT / "android/app/src/main/java/app/ezcall/android/SenderInCallService.kt"
@@ -494,7 +495,7 @@ local_adb = once(local_adb, exec_anchor, exec_host + exec_anchor, "ADB host comm
 LOCAL_ADB.write_text(local_adb)
 
 RECOVERY = ROOT / "android/app/src/main/java/app/ezcall/android/AdbRecovery.kt"
-RECOVERY_SOURCE = ROOT / "patches/ezcall/AdbRecovery.kt"
+RECOVERY_SOURCE = PATCHES / "AdbRecovery.kt"
 RECOVERY.write_text(RECOVERY_SOURCE.read_text())
 
 
@@ -601,7 +602,7 @@ CALL_ROUTE.write_text(call_route)
 # Regression tests lock the A54 route preference and the normal-route fallback.
 route_test = ROOT / "android/app/src/test/java/app/ezcall/android/SimBridgeAudioRouteTest.kt"
 route_test.parent.mkdir(parents=True, exist_ok=True)
-route_test.write_text((ROOT / "patches/ezcall/CallAudioRouteTest.kt").read_text())
+route_test.write_text((PATCHES / "CallAudioRouteTest.kt").read_text())
 
 # Provision the non-UI Call Companion in the same one-time Wireless-debugging setup
 # that starts the privileged audio helper. The boot_id guard avoids duplicate registration.
@@ -617,10 +618,10 @@ call_audio = once(
 CALL_AUDIO.write_text(call_audio)
 
 # Add the Call Companion eligibility and shell provisioner.
-(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionAccess.kt").write_text((ROOT / "patches/ezcall/CallCompanionAccess.kt").read_text())
+(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionAccess.kt").write_text((PATCHES / "CallCompanionAccess.kt").read_text())
 
 # MANAGE_ONGOING_CALLS is a shell AppOp only, not a manifest permission.
-(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").write_text((ROOT / "patches/ezcall/CallCompanionProvisioning.kt").read_text())
+(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").write_text((PATCHES / "CallCompanionProvisioning.kt").read_text())
 
 # SIMBridge Android application identity and installable package name.
 APP_BUILD = ROOT / "android/app/build.gradle.kts"
