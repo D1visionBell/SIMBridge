@@ -591,7 +591,8 @@ RELAY_BLE = once(
     "lanPcm = false)",
     "force BLE Opus audio on Android",
 )
-if "LanAudio.listen(" in RELAY_BLE or "lanPcm = audioRouteV2" in RELAY_BLE:
+if ("LanAudio.listen(" in RELAY_BLE or "lanPcm = audioRouteV2" in RELAY_BLE
+        or "LanPcm.CAPABILITY" in RELAY_BLE or "lanAudio?.offer(this)" in RELAY_BLE):
     raise SystemExit("SIMBridge BLE-only audio invariant failed in RelayService")
 RELAY.write_text(RELAY_BLE)
 
