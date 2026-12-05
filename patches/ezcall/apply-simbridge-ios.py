@@ -43,6 +43,10 @@ INFO.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML, sort_keys=False))
 # SIMBridge transports call audio exclusively over BLE; never instantiate the optional LAN path.
 RELAY_CONTROLLER = ROOT / "ios/ezcall/RelayController.swift"
 relay = RELAY_CONTROLLER.read_text()
+lan_caps = '"audio_route_v2": "1", "lan_audio": "1", "lan_pcm_10": "1", "call_controls": "1"'
+if relay.count(lan_caps) != 2:
+    raise SystemExit("Expected two iOS ready messages advertising optional LAN audio")
+relay = relay.replace(lan_caps, '"audio_route_v2": "1", "call_controls": "1"')
 relay = once(
     relay,
     "let lanPCM = session != nil && start.lan_pcm_10 == true",
