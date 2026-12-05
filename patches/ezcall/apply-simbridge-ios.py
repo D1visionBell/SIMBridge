@@ -5,6 +5,7 @@ import plistlib
 import re
 
 ROOT = Path("upstream/ezcall")
+PATCHES = Path(__file__).resolve().parents[2] / "patches/ezcall"
 PROJECT = ROOT / "ios/ezcall.xcodeproj/project.pbxproj"
 
 def once(text: str, old: str, new: str, label: str) -> str:
@@ -36,7 +37,33 @@ info = plistlib.loads(INFO.read_bytes())
 info["CFBundleDisplayName"] = "SIMBridge"
 info["CFBundleName"] = "SIMBridge"
 info.pop("CFBundleURLTypes", None)  # No widget deep link or default-messaging URL scheme in the Personal Team build.
+info.pop("NSLocalNetworkUsageDescription", None)  # Call media is BLE-only.
 INFO.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML, sort_keys=False))
+
+# SIMBridge transports call audio exclusively over BLE; never instantiate the optional LAN path.
+RELAY_CONTROLLER = ROOT / "ios/ezcall/RelayController.swift"
+relay = RELAY_CONTROLLER.read_text()
+relay = once(
+    relay,
+    "let lanPCM = session != nil && start.lan_pcm_10 == true",
+    "let lanPCM = false",
+    "force BLE-only iOS call audio",
+)
+relay, lan_removed = re.subn(
+    r"(?ms)^            if audioSession != nil, let hosts = start\.lan_hosts, let port = start\.lan_port \{\n.*?^            \}\n",
+    "",
+    relay,
+    count=1,
+)
+if lan_removed != 1:
+    raise SystemExit("Could not remove iOS LAN audio transport")
+if "LanAudio(hosts:" in relay or "let lanPCM = session != nil" in relay:
+    raise SystemExit("SIMBridge BLE-only iOS audio invariant failed")
+RELAY_CONTROLLER.write_text(relay)
+
+BLE_CHECK = ROOT / "ios/Checks/CallAudioBleOnlyCheck.swift"
+BLE_CHECK.write_text((PATCHES / "CallAudioBleOnlyCheck.swift").read_text())
+
 
 
 # Remove the TestFlight update gate and AutoFill UI unavailable in the Sideloadly build.
