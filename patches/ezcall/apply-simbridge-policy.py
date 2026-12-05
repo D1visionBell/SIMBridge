@@ -278,6 +278,19 @@ pairing = once(
 PAIRING.write_text(pairing)
 
 
+# Provision the non-UI Call Companion in the same one-time Wireless-debugging setup
+# that starts the privileged audio helper. The boot_id guard avoids duplicate registration.
+CALL_AUDIO = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudio.kt"
+call_audio = CALL_AUDIO.read_text()
+call_audio = once(
+    call_audio,
+    '''            return launch(context, connectPort, method, interactive = true, onRootGranted = onRootGranted).let {''',
+    '''            if (method == Method.WIRELESS) CallCompanionProvisioning.provision(context)
+            return launch(context, connectPort, method, interactive = true, onRootGranted = onRootGranted).let {''',
+    "one-time provisioning in audio setup",
+)
+CALL_AUDIO.write_text(call_audio)
+
 # Add the Call Companion eligibility and shell provisioner.
 (ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionAccess.kt").write_text("""package app.ezcall.android
 
