@@ -30,9 +30,11 @@ EZcall فعلاً برای کنترل تماس از InCallService وابسته �
 
 محدودیت: فرمان `cmd telecom add-or-remove-call-companion-app` یک Telecom shell/test override است، API عمومی پایدار نیست و allowlist ممکن است با Restart سرویس Telecom پاک شود. تا زمانی که روی Samsung A54 آزمایش نشده، این مسیر را پایدار یا آمادهٔ انتشار نمی‌دانیم. مسیر CompanionDeviceManager و روش‌های رسمی‌تر Android نیز باید بررسی شوند.
 
-### 2. چرخهٔ عمر helper صوتی
+### 2. چرخهٔ عمر helper صوتی و ADB recovery
 
-از بررسی Tether برای مدیریت process، health check، token، reconnect و recovery استفاده می‌کنیم. اما هیچ‌یک از این‌ها به‌تنهایی تضمین نمی‌کند که process با UID shell بعد از Restart اندروید باقی بماند.
+از Tether برای مدیریت process، health check، token، reconnect و مسیر legacy ADB TCP روی loopback استفاده می‌کنیم. این مسیر برای recovery می‌تواند مفید باشد، اما Tether نشان نمی‌دهد که پورت 5555 بعد از reboot خودکار باقی می‌ماند.
+
+تحلیل DEX iTell 1.7.52 نیز رشته‌های `pm grant ... WRITE_SECURE_SETTINGS`، `ACCESS_RESTRICTED_SETTINGS`، `settings put global adb_enabled 1` و `tcpip:5555` را نشان می‌دهد. این شواهد مسیر recovery اختیاری را محتمل می‌کند، اما رفتار دقیق و آدرس bind پورت هنوز روی A54 اثبات نشده است.
 
 ADB TCP روی پورت 5555 به‌صورت پیش‌فرض فعال نمی‌شود؛ ممکن است روی رابط‌های شبکه قابل دسترسی باشد و ریسک امنیتی دارد. هرگونه استفادهٔ احتمالی باید opt-in، محدود، قابل لغو و با هشدار روشن باشد.
 
