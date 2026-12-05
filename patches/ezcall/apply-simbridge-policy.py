@@ -814,6 +814,30 @@ launcher.write_text("""<adaptive-icon xmlns:android="http://schemas.android.com/
 """)
 MANIFEST.write_text(manifest)
 
+# Replace user-facing EZcall branding while retaining the original QR brand tile,
+# which is part of the pairing-code encoding and must not be modified.
+main = MAIN.read_text()
+main = main.replace('addView(artwork(if (welcome) R.drawable.sender_welcome_brand else R.drawable.sender_header_brand),',
+                    'addView(artwork(R.drawable.simbridge_launcher_foreground),')
+main = main.replace('ezcall audio report', 'SIMBridge audio report')
+main = main.replace('ezcall Sender $version audio report', 'SIMBridge Sender $version audio report')
+MAIN.write_text(main)
+support_layout = ROOT / 'android/app/src/main/res/layout/sender_support.xml'
+if support_layout.exists():
+    layout_text = support_layout.read_text().replace('@drawable/sender_header_brand', '@drawable/simbridge_launcher_foreground')
+    support_layout.write_text(layout_text)
+support_source = ROOT / 'android/shared/src/main/java/app/ezcall/android/Support.kt'
+if support_source.exists():
+    support_text = support_source.read_text().replace('https://github.com/ehsatn/EZcall/issues', 'https://github.com/D1visionBell/SIMBridge/issues').replace('https://github.com/ehsatn/EZcall', 'https://github.com/D1visionBell/SIMBridge')
+    support_source.write_text(support_text)
+adb_identity = ROOT / 'android/app/src/main/java/app/ezcall/android/LocalAdb.kt'
+if adb_identity.exists():
+    adb_text = adb_identity.read_text().replace('CN=ezcall', 'CN=SIMBridge')
+    adb_identity.write_text(adb_text)
+for resource in (ROOT / 'android/app/src/main/res').glob('values*/sender_localized.xml'):
+    resource_text = resource.read_text()
+    resource_text = re.sub(r'>([^<]*)<', lambda m: '>' + m.group(1).replace('ezcall', 'SIMBridge').replace('EasyCall', 'SIMBridge').replace('EZcall', 'SIMBridge') + '<', resource_text)
+    resource.write_text(resource_text)
 
 # Static policy assertions used by CI after this script has run.
 manifest = MANIFEST.read_text()
