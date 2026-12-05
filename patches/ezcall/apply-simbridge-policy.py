@@ -496,6 +496,61 @@ internal object AdbRecovery {
 }
 """)
 
+
+# Keep the opt-in ADB recovery permission alive while the foreground relay is running.
+RELAY_ADB = RELAY.read_text()
+RELAY_ADB = once(
+    RELAY_ADB,
+    '    private val handler = Handler(Looper.getMainLooper())\n',
+    '''    private val handler = Handler(Looper.getMainLooper())
+    private val keepAdbOn = object : Runnable {
+        override fun run() {
+            if (!AdbRecovery.isEnabled(this@RelayService)) return
+            AdbRecovery.ensureEnabled(this@RelayService)
+            handler.postDelayed(this, 15_000L)
+        }
+    }
+''',
+    "ADB keep-alive runnable",
+)
+RELAY_ADB = once(
+    RELAY_ADB,
+    '''    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (stopped) return START_NOT_STICKY
+''',
+    '''    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (stopped) return START_NOT_STICKY
+        if (AdbRecovery.isEnabled(this)) {
+            handler.removeCallbacks(keepAdbOn)
+            handler.post(keepAdbOn)
+        }
+''',
+    "start ADB keep-alive monitor",
+)
+RELAY_ADB = once(
+    RELAY_ADB,
+    '''    override fun onDestroy() {
+        if (instance === this) instance = null
+''',
+    '''    override fun onDestroy() {
+        handler.removeCallbacks(keepAdbOn)
+        if (instance === this) instance = null
+''',
+    "stop ADB keep-alive monitor",
+)
+RELAY_ADB = once(
+    RELAY_ADB,
+    '''        try {
+            context.startForegroundService(Intent(context, RelayService::class.java))
+''',
+    '''        try {
+            AdbRecovery.onBoot(context)
+            context.startForegroundService(Intent(context, RelayService::class.java))
+''',
+    "restore ADB after boot",
+)
+RELAY.write_text(RELAY_ADB)
+
 # On the tested Samsung A54 firmware, try the iTell-compatible redirect route first.
 # Keep the normal Telecom route as a one-time fallback; other devices retain EZcall defaults.
 CALL_ROUTE = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudioRoute.kt"
