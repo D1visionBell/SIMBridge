@@ -97,9 +97,11 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Apply SIMBridge branding and app icons
         run: |
-          python3 -m pip install --user cairosvg
-          python3 patches/ezcall/apply-simbridge-ezcall.py
-          python3 patches/ezcall/apply-simbridge-branding.py
+          python3 -m venv "$RUNNER_TEMP/simbridge-venv"
+          source "$RUNNER_TEMP/simbridge-venv/bin/activate"
+          python -m pip install --upgrade pip cairosvg
+          python patches/ezcall/apply-simbridge-ezcall.py
+          python patches/ezcall/apply-simbridge-branding.py
       - name: Build and test SIMBridge Android
         working-directory: upstream/ezcall/android
         run: |
@@ -140,9 +142,11 @@ jobs:
           submodules: recursive
       - name: Apply SIMBridge branding and app icons
         run: |
-          python3 -m pip install --user cairosvg
-          python3 patches/ezcall/apply-simbridge-ezcall.py
-          python3 patches/ezcall/apply-simbridge-branding.py
+          python3 -m venv "$RUNNER_TEMP/simbridge-venv"
+          source "$RUNNER_TEMP/simbridge-venv/bin/activate"
+          python -m pip install --upgrade pip cairosvg
+          python patches/ezcall/apply-simbridge-ezcall.py
+          python patches/ezcall/apply-simbridge-branding.py
       - name: Verify Swift protocol and audio checks
         working-directory: upstream/ezcall
         run: |
