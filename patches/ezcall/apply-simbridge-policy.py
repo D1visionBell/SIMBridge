@@ -415,11 +415,26 @@ legacy_methods = '''    fun shellLegacy(context: Context, command: String, port:
         verifiedLegacyConnection(context, port).use { exec(it, command) }
 
     fun enableTcpip(context: Context, port: Int = 5555, connectPort: Int? = null): String {
-        val adb = verifiedConnection(context, connectPort)
+        val adb = verifiedAnyConnection(context, connectPort)
         return try {
             execHost(adb, "tcpip:$port")
         } finally {
             adb.close()
+        }
+    }
+
+    private fun verifiedAnyConnection(context: Context, connectPort: Int?): Connection {
+        require(connectPort == null || connectPort in 1024..65535)
+        val preferences = context.getSharedPreferences("wireless_debugging", Context.MODE_PRIVATE)
+        val remembered = preferences.getInt(LAST_PORT, 0).takeIf { it in 1024..65535 }
+        if (connectPort == null && remembered != null) {
+            val previous = runCatching { verifiedConnection(context, remembered) }.getOrNull()
+            if (previous != null) return previous
+            preferences.edit().remove(LAST_PORT).apply()
+        }
+        val port = connectPort ?: findPort(context, TLS_CONNECT, 5_000) ?: throw PortNotFound()
+        return verifiedConnection(context, port).also {
+            preferences.edit().putInt(LAST_PORT, port).apply()
         }
     }
 
