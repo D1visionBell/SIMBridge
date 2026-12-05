@@ -34,6 +34,7 @@ INFO = ROOT / "ios/ezcall/Info.plist"
 info = plistlib.loads(INFO.read_bytes())
 info["CFBundleDisplayName"] = "SIMBridge"
 info["CFBundleName"] = "SIMBridge"
+info.pop("CFBundleURLTypes", None)  # No widget deep link or default-messaging URL scheme in the Personal Team build.
 INFO.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML, sort_keys=False))
 
 # The Sideloadly build deliberately has no App Groups, Siri, default-calling,
