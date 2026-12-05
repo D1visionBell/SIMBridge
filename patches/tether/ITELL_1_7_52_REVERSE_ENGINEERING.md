@@ -1,6 +1,6 @@
 # iTell 1.7.52 — static APK and A54 runtime findings
 
-Analysis target: iTell 1.7.52 (package com.itellapp.android), uploaded in prior project work on 2026-12-03 and statically analyzed at that time. The original APK binary is not available in the current turn for fresh inspection; findings below are carried forward from that prior analysis report and the separately saved A54 live-call log. Static findings are not runtime proof. No iTell source, binary, keys or proprietary protocol secrets are included in SIMBridge.
+Analysis target: iTell 1.7.52 (package com.itellapp.android), uploaded in prior project work on 2026-12-03. The APK was materialized from the user's Library in this turn and its DEX string/method references were inspected directly; a full Java decompilation was not available. Findings below combine that fresh DEX inspection with the saved A54 live-call log. Static findings are not runtime proof. No iTell source, binary, keys or proprietary protocol secrets are included in SIMBridge.
 
 ## 1. Android integration: no default-dialer takeover
 
@@ -16,27 +16,42 @@ The manifest does not declare an ACTION_DIAL activity, does not expose a system 
 
 The app's shell Binder interface (IShellTap) exposes methods including ensureCompanion(package, enabled), grantSelf(permission), adbKeep(), rootState() and tryInCallMode(enabled).
 
-Prior static APK analysis reported the following behavior for ensureCompanion; the binary is not currently available for reinspection:
+Direct DEX string/method inspection of the uploaded APK confirms the following command references in ensureCompanion:
 - It validates the target package.
 - It reads /proc/sys/kernel/random/boot_id and stores a per-boot marker to avoid duplicate Telecom registrations.
 - It executes appops set <package> MANAGE_ONGOING_CALLS allow.
 - It executes cmd telecom add-or-remove-call-companion-app <package> 1 when enabling the companion.
 
-The manifest does not declare MANAGE_ONGOING_CALLS; the app-op is set by the shell process. This is the verified behavior to reproduce independently in SIMBridge. It is not a RoleManager role request.
+The manifest does not declare MANAGE_ONGOING_CALLS; the app-op is set by the shell process. This is a static-code finding to reproduce independently in SIMBridge, not a RoleManager role request.
 
 ## 3. Shell process and Binder bridge
 
 The APK includes ShellMain, ShellBinderProvider, IShellTap and a shell audio service/context. The shell process is named itell_shell and is started through app_process /system/bin with environment values including ITELL_PACKAGE, ITELL_VERSION and ITELL_TOKEN.
 
-The shell side creates a com.android.shell-attributed context and uses Android hidden ActivityThread/ActivityManager provider APIs to attach to the app's ShellBinderProvider. The provider validates the binder client/token/version and returns a Binder interface. The prior static report indicates that the app and shell helper communicate through a protected Binder bridge. SIMBridge currently retains EZcall's authenticated loopback TCP/HMAC audio-helper transport; a separate Binder control bridge is a possible hardening/management improvement, not yet implemented.
+The shell side creates a com.android.shell-attributed context and uses Android hidden ActivityThread/ActivityManager provider APIs to attach to the app's ShellBinderProvider. The provider validates the binder client/token/version and returns a Binder interface. The uploaded DEX confirms the ShellBinderProvider/IShellTap/ShellMain symbols and the provider attachment path. SIMBridge currently retains EZcall's authenticated loopback TCP/HMAC audio-helper transport; a separate Binder control bridge remains a possible hardening/management improvement, not yet implemented.
 
 This is a custom iTell implementation, not Shizuku. The SIMBridge implementation must be independently authored; no iTell classes, binaries, keys, or protocol secrets are to be copied.
 
 ## 4. ADB setup and persistence behavior
 
-The prior static report identified the strings/method names keepAdbOn and adbKeep(), and a background path that appears to monitor adb_enabled and attempt to re-enable ADB. It also reported boot/package-replacement receivers and UI strings describing one-time Wireless Debugging setup and turning debugging off after setup.
+Fresh DEX string/method inspection found the following references:
 
-The exact adbKeep() behavior is not established by the available report. The saved A54 log also contains an adbd shell,v2 service request at 18:06:37.131, so ADB was active during that capture; it does not demonstrate that Wireless Debugging was off. The transport used after reboot is unverified: the report does not prove that Wireless Debugging is automatically re-enabled, that TCP port 5555 is actually opened, or which interfaces it would bind to. No live A54 reboot test was recorded. Treat all post-reboot recovery behavior as a hypothesis; SIMBridge must not enable ADB TCP or silently re-enable debugging without explicit user consent.
+- `grantSelf` contains shell command strings for `pm grant <package> android.permission.WRITE_SECURE_SETTINGS` and `cmd appops set <package> ACCESS_RESTRICTED_SETTINGS allow`.
+- `ensureCompanion` reads `/proc/sys/kernel/random/boot_id`, sets the `MANAGE_ONGOING_CALLS` AppOp and adds the package using `cmd telecom add-or-remove-call-companion-app <package> 1`.
+- The ADB controller contains the messages `connected on the classic port`, `connected over Wireless debugging` and `adb proof: same adbd key as the last proof`.
+- The DEX contains `tcpip:5555`, a check of `service.adb.tcp.port`, `settings put global adb_enabled 1`, and the status text `adb kept on, launching`.
+- `keepAdbOn` and `keepAdbOn$lambda$11` reference `adb_enabled`; this appears to be an ADB keep-alive/re-enable path.
+- The APK contains a `127.0.0.1` string, but that alone does not establish the ADB daemon's listening interface.
+
+These findings suggest that iTell has more than one ADB connection path and an optional keep-ADB mechanism. They do **not** establish which mode is enabled by default, the exact control flow of `adbKeep()`, whether the TCP port is enabled after every reboot, or whether adbd binds only to loopback or to all interfaces.
+
+The user reported that iTell can continue working after Wireless Debugging is switched off. The saved A54 log contains an adbd shell,v2 service request at 18:06:37.131, so ADB was active during that capture; it does not prove that Wireless Debugging was off or that the app recovered after a reboot. No live reboot test was recorded.
+
+SIMBridge should therefore:
+1. Grant `WRITE_SECURE_SETTINGS` and `ACCESS_RESTRICTED_SETTINGS` only during an explicit, clearly explained initial provisioning step if the user opts into post-reboot recovery.
+2. Keep any ADB keep-alive/TCP mode disabled by default until the exact behavior and listening interface are verified on the A54.
+3. Never silently enable TCP 5555 or re-enable debugging without explicit user consent.
+4. Test separately: Wireless Debugging off during the same boot, Developer Options off, adbd restart, device reboot, Wi-Fi off, and recovery after reboot.
 
 ## 5. Audio stack
 
