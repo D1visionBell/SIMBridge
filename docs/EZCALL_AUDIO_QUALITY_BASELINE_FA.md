@@ -25,6 +25,23 @@
 6. مقایسهٔ مستقیم با iTell روی همان A54، همان iPhone، همان سیم‌کارت و تماس‌های مشابه؛ کیفیت ادراکی SIMBridge نباید از iTell پایین‌تر باشد.
 7. تست جداگانه با هندزفری Bluetooth و CarPlay؛ موفقیت CallKit به‌تنهایی اثبات سازگاری CarPlay نیست.
 
+## لاگ تشخیصی Android
+
+در نسخهٔ overlay شده، Android با tag زیر هر حدود ۵ ثانیه هنگام جریان صوتی گزارش می‌دهد:
+
+`SimBridgeAudio: audio 5s [opus] tx=... rx=... injected=... encErr=... decErr=... authErr=... invalid=... expired=... writeErr=...`
+
+- `tx`: بسته‌های Opus ارسال‌شده از Android به iPhone
+- `rx`: بسته‌های صوتی دریافتی و احرازاصالت‌شده از iPhone
+- `injected`: بسته‌های decode‌شده که به helper صوتی Android تحویل شده‌اند
+- `encErr` و `decErr`: خطاهای encoder و decoder
+- `authErr`: بسته‌هایی که اعتبارسنجی رمزنگاری آن‌ها ناموفق بوده
+- `invalid`: بسته‌های نامعتبر
+- `expired`: بسته‌هایی که پیش از رسیدن به helper منقضی شده‌اند
+- `writeErr`: خطا در تحویل PCM به helper
+
+در مکالمهٔ دوطرفه، `tx`، `rx` و `injected` باید افزایش پیدا کنند؛ خطاها ideally صفر بمانند. `rx` بدون افزایش `injected` یعنی بسته به Android رسیده اما مسیر decode/helper مشکل دارد.
+
 ## داده‌هایی که باید در تست ثبت شوند
 
 - تعداد فریم‌های Opus ارسال و دریافت‌شده در هر جهت
