@@ -46,6 +46,10 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
 
+      - name: Apply SIMBridge Android policy overlay
+        working-directory: ${{ github.workspace }}
+        run: python3 patches/ezcall/apply-simbridge-policy.py
+
       - name: Build and test EZcall Android baseline
         run: |
           bash ./gradlew --no-daemon --stacktrace \
