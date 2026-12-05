@@ -31,8 +31,8 @@
 
 `SimBridgeAudio: audio 5s [opus] tx=... rx=... injected=... encErr=... decErr=... authErr=... invalid=... expired=... writeErr=...`
 
-- `tx`: بسته‌های Opus ارسال‌شده از Android به iPhone
-- `rx`: بسته‌های صوتی دریافتی و احرازاصالت‌شده از iPhone
+- `tx`: بسته‌های Opus تحویل‌شده به callback ارسال BLE از Android به iPhone؛ این شمارنده تأیید دریافت در iPhone نیست
+- `rx`: بسته‌های صوتی دریافتی از iPhone که احرازاصالت رمزنگاری آن‌ها موفق بوده
 - `injected`: بسته‌های decode‌شده که به helper صوتی Android تحویل شده‌اند
 - `encErr` و `decErr`: خطاهای encoder و decoder
 - `authErr`: بسته‌هایی که اعتبارسنجی رمزنگاری آن‌ها ناموفق بوده
