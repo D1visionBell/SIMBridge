@@ -13,7 +13,7 @@ EZcall از نظر بلوغ محصول، مستندسازی، پوشش قابل�
 - سیم‌کارت در Samsung A54 باقی می‌ماند و iPhone رابط اصلی است.
 - هرگز Default Dialer اندروید درخواست یا تغییر داده نشود؛ Samsung Phone مالک رابط تماس سیستم بماند.
 - استفادهٔ روزمره فقط BLE باشد؛ Wi-Fi مسیر انتقال تماس، SMS یا مخاطب نباشد.
-- پس از Provisioning، خاموش‌بودن Wireless Debugging و Developer Options نباید سرویس روزمره را مختل کند؛ این شرط هنوز روی A54 اثبات نشده است.
+- درخواست Wireless Debugging فقط یک‌بار در مرحلهٔ Provisioning اولیه مجاز است؛ پس از اتمام راه‌اندازی، استفادهٔ روزمره باید با Wi-Fi و Wireless Debugging خاموش ممکن باشد. این رفتار باید روی A54 عملاً اثبات شود.
 - Root و گزینهٔ Apps and ADB لازم نباشد.
 - صدای واقعی تماس در هر دو جهت الزامی است؛ نمایش CallKit یا موفقیت فرمان Answer کافی نیست.
 - SMS، مخاطبان، تماس ورودی/خروجی، پاسخ/رد/قطع تماس، رمزنگاری، بازیابی اتصال و در صورت امکان CarPlay حفظ شوند.
@@ -61,7 +61,7 @@ EZcall از نظر بلوغ محصول، مستندسازی، پوشش قابل�
 ### 3 — Shell helper و Provisioning
 - در شاخهٔ فعلی Tether helper به‌صورت app_process با نام SIMBridge و token محیطی راه‌اندازی شده؛ این تغییر به‌تنهایی چرخهٔ عمر adbd را حل نمی‌کند.
 - Shell Binder Provider و AIDL مستقل برای مدیریت lifecycle، health و attach در طرح ثبت شده‌اند؛ هنوز کامل پیاده‌سازی نشده‌اند.
-- EZcall نیز مسیرهای ADB/USB/Shizuku دارد؛ جایگزینی با آن مشکل ADB دائمی را خودبه‌خود حل نمی‌کند.
+- درخواست یک‌بارهٔ Wireless Debugging در EZcall قابل قبول است و نیازی به حذف آن از SIMBridge نداریم؛ معیار، عدم نیاز به روشن‌ماندن آن پس از Provisioning است. سورس EZcall مسیرهای Local ADB/USB/Shizuku نیز دارد؛ lifecycle دستیار صوتی پس از پایان Provisioning باید روی A54 تست شود.
 - recovery مانند فعال‌سازی TCP 5555 باید پیش‌فرض خاموش، opt-in، قابل لغو و با بررسی سطح دسترسی شبکه باشد. بازکردن پورت ناامن ممنوع.
 - تست‌های مستقل: خاموشی Wireless Debugging، خاموشی Developer Options، Wi-Fi off/on، force-stop، مرگ process، reboot، قطع USB و بازیابی بدون Wi-Fi.
 
@@ -73,9 +73,11 @@ EZcall از نظر بلوغ محصول، مستندسازی، پوشش قابل�
 - معیارها: کیفیت شنیداری هر دو جهت، تأخیر، jitter، underrun، frame loss، echo، clipping، مصرف CPU/باتری/دما و پایداری تماس.
 - CarPlay و اتصال صوتی خودرو هنوز تست نشده‌اند.
 
-### 5 — iOS و TestFlight
+### 5 — iOS و IPA برای Sideloadly
 - رابط بومی SwiftUI و CallKit حفظ شوند؛ BLE background restoration و reconnect با تست واقعی بررسی شوند.
-- IPA unsigned آزمایشی برای TestFlight کافی نیست؛ باید با Team و provisioning معتبر App Store Connect archive/upload شود.
+- TestFlight از برنامهٔ تحویل SIMBridge حذف شده است؛ کاربر از حساب رایگان Apple استفاده می‌کند و خروجی تحویل باید IPA قابل امضا/نصب با Sideloadly باشد.
+- GitHub Actions نسخهٔ Release را بدون امضای نهایی Apple تولید و بسته‌بندی می‌کند؛ سپس Sideloadly روی Windows با Apple ID کاربر آن را امضا و روی iPhone نصب می‌کند. در صورت نیاز به provisioning مخصوص دستگاه/حساب، Sideloadly آن را در مرحلهٔ نصب مدیریت می‌کند.
+- خروجی CI باید نام‌گذاری نسخه‌دار، دارای Bundle ID ثابت SIMBridge و همراه با APK اندروید باشد. محدودیت‌های Apple Personal Team از جمله انقضای امضا و نیاز به Refresh باید در راهنمای نصب توضیح داده شود.
 - TestFlight نیازمند عضویت پولی Apple Developer Program است؛ حساب رایگان فقط نصب مستقیم روی دستگاه شخصی با محدودیت provisioning را می‌دهد.
 - metadata، export compliance، privacy و راهنمای تست پیش از تست بیرونی کامل شوند.
 
@@ -83,7 +85,7 @@ EZcall از نظر بلوغ محصول، مستندسازی، پوشش قابل�
 - CI سبز Android و iOS، تست واحد و static checks.
 - تست واقعی A54/iPhone: pairing، SMS، contacts، تماس ورودی/خروجی، answer/reject/end، صدای واقعی دوطرفه، Wi-Fi خاموش، Wireless Debugging خاموش، reboot و recovery.
 - Samsung Phone در تمام مدت Default Dialer باقی بماند.
-- پس از قبولی، TestFlight برای iPhone و APK امضاشده برای A54 تولید شود.
+- پس از قبولی، IPA مخصوص Sideloadly برای iPhone و APK امضاشده برای A54 تولید شود.
 - artifact آزمایشی یا unsigned نسخهٔ نهایی معرفی نشود.
 
 ## سابقهٔ کار SIMBridge تا 2026-12-05
@@ -115,6 +117,11 @@ Run [47402107776](https://github.com/D1visionBell/SIMBridge/actions/runs/4740210
 
 ### وضعیت واقعی
 این شاخه هنوز نسخهٔ نهایی قابل تست دو گوشی نیست. CI سبز کامل نیست، Shell Binder lifecycle و recovery حل نشده و تماس صوتی دوطرفه بدون Wi-Fi/ADB دائمی روی A54 اثبات نشده است. APK/IPAهای قبلی فقط experiment یا unsigned baseline هستند.
+
+## تصمیمات تکمیلی کاربر در 2026-12-05
+
+- Wireless Debugging یک‌بار در Provisioning اولیه مجاز است؛ الزام روشن‌ماندن آن یا نیاز به Wi-Fi در استفادهٔ روزمره مردود است.
+- TestFlight به دلیل نداشتن عضویت پولی Apple Developer از مسیر انتشار حذف شد؛ خروجی نهایی iOS باید IPA قابل نصب با Sideloadly باشد.
 
 ## فایل‌های EZcall بررسی‌شده
 README.fa.md، README.md، AGENTS.md، THIRD_PARTY.md، AndroidManifest.xml، CallAudioServer.kt، ShizukuAudioLauncher.kt، LocalAdb.kt، UsbAudioAuthorization.kt، ios/README.md، CallAudio.swift، RelayWire.swift، docs/protocol-v1.md، docs/security.md و tests/protocol-v1.json.
