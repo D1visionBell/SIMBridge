@@ -1,0 +1,136 @@
+name: EZcall foundation verification
+
+on:
+  push:
+    branches: [simbridge/ezcall-foundation]
+    paths:
+      - '.gitmodules'
+      - 'upstream/ezcall'
+      - 'upstream/tether'
+      - 'patches/ezcall/**'
+      - '.github/workflows/build-ezcall-foundation.yml'
+      - 'docs/EZCALL_BASED_IMPLEMENTATION_PLAN_FA.md'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: EZcall Android baseline build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: upstream/ezcall/android
+    steps:
+      - name: Checkout pinned source submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Select JDK 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      - name: Install Android SDK 36
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Apply SIMBridge Android policy overlay
+        working-directory: ${{ github.workspace }}
+        run: python3 patches/ezcall/apply-simbridge-policy.py
+
+      - name: Build and test EZcall Android baseline
+        run: |
+          bash ./gradlew --no-daemon --stacktrace \
+            :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+
+      - name: Upload SIMBridge Android test APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SIMBridge-Android-0.1.21
+          path: upstream/ezcall/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: EZcall iOS baseline build and protocol checks
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout pinned source submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Apply SIMBridge iOS policy overlay
+        run: python3 patches/ezcall/apply-simbridge-ios.py
+
+      - name: Verify Swift relay protocol
+        run: |
+          xcrun --sdk macosx swiftc upstream/ezcall/ios/ezcall/RelayWire.swift \
+            upstream/ezcall/ios/ezcall/LocalData.swift \
+            upstream/ezcall/ios/ezcall/SmsWorkflow.swift \
+            upstream/ezcall/ios/ezcall/RelayPasscode.swift \
+            upstream/ezcall/ios/Checks/WireCheck.swift \
+            -o "$RUNNER_TEMP/ezcall-wire-check"
+          "$RUNNER_TEMP/ezcall-wire-check" \
+            upstream/ezcall/tests/protocol-v1.json \
+            upstream/ezcall/tests/protocol-scenario.json
+
+      - name: Verify audio jitter buffering
+        run: |
+          xcrun --sdk macosx swiftc upstream/ezcall/ios/ezcall/RelayWire.swift \
+            upstream/ezcall/ios/ezcall/CallAudio.swift \
+            upstream/ezcall/ios/Checks/AudioJitterCheck.swift \
+            -o "$RUNNER_TEMP/ezcall-audio-check"
+          "$RUNNER_TEMP/ezcall-audio-check"
+
+      - name: Build iOS app for a physical device
+        run: |
+          xcodebuild -project upstream/ezcall/ios/ezcall.xcodeproj \
+            -scheme ezcall -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ezcall-derived" \
+            EZCALL_BUNDLE_IDENTIFIER=com.simbridge.ios \
+            MARKETING_VERSION=0.1.21 CURRENT_PROJECT_VERSION=21 \
+            CODE_SIGN_ENTITLEMENTS= CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package unsigned SIMBridge IPA for Sideloadly
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/ezcall-derived/Build/Products/Release-iphoneos/ezcall.app"
+          test -d "$app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.simbridge.ios
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = SIMBridge
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 0.1.21
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 21
+          test ! -e "$app/embedded.mobileprovision"
+          test ! -e "$app/_CodeSignature"
+          xcrun lipo "$app/ezcall" -verify_arch arm64
+          mkdir -p "$RUNNER_TEMP/simbridge-ipa/Payload"
+          ditto "$app" "$RUNNER_TEMP/simbridge-ipa/Payload/SIMBridge.app"
+          cd "$RUNNER_TEMP/simbridge-ipa"
+          ditto -c -k --norsrc --keepParent Payload SIMBridge-iOS-0.1.21-unsigned.ipa
+          unzip -tqq SIMBridge-iOS-0.1.21-unsigned.ipa
+          shasum -a 256 SIMBridge-iOS-0.1.21-unsigned.ipa > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SIMBridge-iOS-0.1.21-unsigned
+          path: ${{ runner.temp }}/simbridge-ipa/
+          if-no-files-found: error
+          retention-days: 14
