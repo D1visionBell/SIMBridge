@@ -1,0 +1,102 @@
+# نقشهٔ پیاده‌سازی SIMBridge بر پایهٔ EZcall
+
+تاریخ: 2026-12-05
+
+## تصمیم اصلی
+
+از این شاخه به بعد EZcall پایهٔ اصلی پیاده‌سازی SIMBridge است. سورس آن به‌صورت Git submodule و روی Commit ثابت زیر pin شده است:
+
+- Repository: https://github.com/ehsatn/EZcall
+- Commit: `f7a772f01a055a6c599d4be10a68c88bfef6883c`
+- License: MIT
+- مسیر: `upstream/ezcall`
+
+Tether حذف نشده و به‌عنوان منبع ثانویه برای قابلیت‌هایی که در EZcall وجود ندارند یا با نیاز SIMBridge سازگار نیستند نگه داشته می‌شود:
+
+- مسیر Call Companion غیر UI و نمونهٔ provisioning آن
+- کدهای کمکی چرخهٔ عمر audio helper و بازیابی
+- پیاده‌سازی‌های جایگزین و تست‌های Android که در EZcall معادل مناسبی ندارند
+
+iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، باینری، کلید یا اسرار اختصاصی آن کپی نمی‌شود.
+
+## چرا EZcall پایه است؟
+
+در Commit pin شده، ساختار پروژه شامل Android Sender، Android Receiver، برنامهٔ بومی iOS، پروتکل مشترک، مستندات امنیت، تست‌های Android و iOS، تست‌های صوت و workflowهای ساخت است. پروتکل BLE آن کانال کنترل و صوت را جدا می‌کند و شامل framing، fragmentation، pairing با QR، ECDH P-256، HKDF-SHA256، AES-256-GCM، شمارندهٔ ضدبازپخش و key rotation است.
+
+این بلوغ و پوشش تست، مبنای بهتری از شاخهٔ آزمایشی Tether برای محصول SIMBridge فراهم می‌کند.
+
+## سیاست‌های SIMBridge که باید روی پایه اعمال شوند
+
+1. سیم‌کارت در Samsung A54 باقی می‌ماند و iPhone کلاینت اصلی است.
+2. Android Default Dialer هرگز تغییر نمی‌کند؛ هیچ درخواست `ROLE_DIALER`، فیلتر `ACTION_DIAL` یا UI جایگزین تماس نباید در خروجی SIMBridge باشد.
+3. سرویس تماس Android باید غیر UI باشد. الگوی Call Companion در Tether برای بررسی و port کردن این بخش استفاده می‌شود؛ صرف تغییر metadata از UI به non-UI به‌تنهایی کافی نیست و باید چرخهٔ Telecom، مجوزها و فرمان‌های پاسخ/رد/قطع روی A54 آزمایش شوند.
+4. Wireless Debugging فقط برای Provisioning اولیه مجاز است. بعد از آن ارتباط روزمرهٔ گوشی‌ها باید BLE باشد. مهم: مستندات خود EZcall می‌گویند helper صوتی با UID مربوط به shell تا زمان Restart اندروید اجرا می‌شود و بعد از reboot ممکن است نیاز به راه‌اندازی دوباره داشته باشد. بنابراین «یک بار Pair شدن ADB» را با «ماندگاری helper بعد از reboot بدون ADB/Wi-Fi» یکی فرض نمی‌کنیم. این مورد باید جداگانه حل و روی A54 اثبات شود.
+5. انتقال تماس، SMS و مخاطب نباید به Wi-Fi وابسته باشد.
+6. صدای واقعی دوطرفه الزامی است؛ موفقیت signaling یا CallKit به معنی موفقیت صوت نیست.
+7. Root و گزینهٔ Apps and ADB موردنیاز نیست.
+8. خروجی iOS، IPA برای نصب با Sideloadly است؛ TestFlight در مسیر انتشار نیست.
+
+## ماتریس انتخاب قابلیت‌ها
+
+| حوزه | پایهٔ انتخابی | استفاده از Tether | معیار iTell |
+|---|---|---|---|
+| BLE و QR pairing | EZcall | فقط در صورت نیاز برای سازگاری یا recovery | اتصال پایدار و pairing ساده |
+| رمزنگاری و پروتکل | EZcall protocol v1 و بردارهای آزمون آن | فقط قابلیت مکمل با بررسی امنیتی | عدم افشای محتوا و رفتار قابل اتکا |
+| SMS و مخاطبان | EZcall Sender + iOS | حفظ هر قابلیت مکملی که در EZcall کم باشد | ارسال/دریافت بدون گم‌شدن و sync پایدار |
+| CallKit و UI آیفون | EZcall iOS | فقط اصلاحات لازم برای سازگاری | رفتار روان، اعلان و بازیابی تماس |
+| Android call ownership | بازطراحی EZcall برای Companion غیر UI | Call Companion spike و lifecycle از Tether | بدون تغییر Default Dialer |
+| دسترسی صوتی shell | EZcall audio engine به‌عنوان baseline | lifecycle/recovery و helperهای Tether در صورت نیاز | دوطرفه، کیفیت و تأخیر حداقل هم‌سطح iTell |
+| تست‌ها | تست‌های مشترک EZcall | افزودن regressionهای SIMBridge/Tether | تست واقعی روی A54 و iPhone |
+
+## مراحل اجرایی
+
+### مرحله 1 — تثبیت و ممیزی سورس
+- checkout زیرماژول EZcall روی Commit pin شده در CI.
+- ثبت dependency/license و حذف وابستگی‌های ناخواسته به Sender/Receiver دوم Android از محصول نهایی.
+- ساخت baseline Android و iOS بدون انتشار artifact به‌عنوان نسخهٔ SIMBridge.
+- ثبت تفاوت‌های واقعی سورس با سیاست‌های SIMBridge.
+
+### مرحله 2 — SIMBridge Android Sender
+- حفظ قابلیت‌های Sender مربوط به BLE، SMS، مخاطبان، SIM و مدیریت تماس.
+- حذف ورودی Dialer و هرگونه درخواست ROLE_DIALER.
+- تبدیل مسیر تماس به Companion غیر UI با port کردن حداقل کد لازم از Tether.
+- بررسی سازگاری Telecom روی Android 17 و Samsung؛ APIهای مخفی/آزمایشی باید صریحاً علامت‌گذاری شوند.
+
+### مرحله 3 — صوت و Provisioning
+- استفاده از EZcall CallAudio/CallAudioServer و Opus به‌عنوان baseline.
+- مقایسهٔ Audio routeهای Samsung با شواهد iTell روی همان گوشی.
+- یک بار Wireless Debugging برای provisioning مجاز است.
+- بررسی جداگانهٔ helper پس از خاموش شدن Wi-Fi، Wireless Debugging، Developer Options، توقف adbd و reboot.
+- اگر روش EZcall پس از reboot به Wireless Debugging دوباره نیاز داشته باشد، از قابلیت‌های Tether یا راهکار Android پشتیبانی‌شده برای حل آن استفاده می‌کنیم؛ ADB TCP روی شبکه به‌صورت خودکار فعال نخواهد شد.
+
+### مرحله 4 — iOS
+- استفاده از RelayWire، BLE، CallAudio، CallKit و رابط SwiftUI از EZcall.
+- اعمال Bundle ID و برند SIMBridge.
+- حذف capabilityها و entitlementهایی که با Apple Personal Team/Sideloadly ناسازگارند؛ فقط پس از بررسی هر entitlement و اثرش.
+- حفظ background reconnect و بررسی واقعی روی iOS هدف.
+
+### مرحله 5 — کیفیت و پذیرش
+- تست‌های protocol، security، fragmentation، reconnect و key rotation.
+- تست SMS/Contacts/Call control روی A54.
+- تست تماس واقعی دوطرفه در هر دو جهت و ثبت کیفیت، latency، jitter، packet loss، underrun، echo و مصرف باتری.
+- تست Wi-Fi off و Wireless Debugging off پس از provisioning.
+- تست Default Dialer قبل/بعد و حین تماس.
+- تست CarPlay/خودرو؛ تا قبل از تست واقعی ادعای سازگاری نمی‌کنیم.
+
+### مرحله 6 — تحویل
+- GitHub Actions سبز برای Android و iOS.
+- APK مخصوص Samsung A54 و IPA مخصوص Sideloadly.
+- SHA-256، Commit SHA، release notes و راهنمای نصب کنار artifact.
+- نسخه فقط بعد از عبور تست‌های واقعی دستگاه به کاربر برای آزمون نهایی تحویل می‌شود.
+
+## نکتهٔ مهم دربارهٔ زمان
+
+این مهاجرت صرفاً تغییر نام یا چند patch نیست: EZcall شامل چندین target اندروید، iOS، پروتکل، audio engine و workflowهای مستقل است. پایه‌گرفتن از آن زمان را نسبت به بازنویسی کم می‌کند، اما سازگاری تماس غیر-default-dialer و پایداری صدای shell روی Samsung باید واقعاً ساخته و آزمایش شود. تا وقتی CI و تست دستگاه موفق نشده‌اند، نسخهٔ قابل نصب نهایی اعلام نمی‌شود.
+
+## تاریخچهٔ پایه
+
+- شاخهٔ جدید: `simbridge/ezcall-foundation`
+- نقطهٔ شروع: SIMBridge commit `90e31e44e9e62bfdb2285b373112fc25ad3a68dc`
+- EZcall submodule pin: `f7a772f01a055a6c599d4be10a68c88bfef6883c`
+- Tether submodule حفظ شده است: `upstream/tether`
+- شاخهٔ `main` تغییر داده نشده است.
