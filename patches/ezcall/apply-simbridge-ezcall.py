@@ -32,7 +32,9 @@ ap = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudio.kt"
 ap.write_text(once(ap.read_text(), r'app\\.ezcall\\.android-', r'com\\.simbridge\\.gateway-', "root helper package path"))
 tp = ROOT / "android/app/src/test/java/app/ezcall/android/ShizukuAudioLauncherTest.kt"
 t = tp.read_text()
-t = once(t, 'val apk = "/data/app/~~app=/app.ezcall.android-abc==/base.apk"', 'val apk = "/data/app/~~app=/com.simbridge.gateway-abc==/base.apk"', "SIMBridge package path test fixture")
+old_fixture = 'val apk = "/data/app/~~app=/app.ezcall.android-abc==/base.apk"'
+if t.count(old_fixture) != 2: raise SystemExit(f"SIMBridge package path test fixtures: expected 2, found {t.count(old_fixture)}")
+t = t.replace(old_fixture, 'val apk = "/data/app/~~app=/com.simbridge.gateway-abc==/base.apk"')
 t = once(t, 'apk.replace("ezcall", "another")', 'apk.replace("com.simbridge.gateway", "com.another.gateway")', "SIMBridge package rejection test")
 tp.write_text(t)
 
