@@ -173,14 +173,19 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard error == nil, let service = peripheral.services?.first(where: { $0.uuid == Self.service }) else {
-            status = "سرویس SIMBridge پیدا نشد"
+            central.cancelPeripheralConnection(peripheral)
+            resumeBLEDiscovery("سرویس SIMBridge پیدا نشد")
             return
         }
         peripheral.discoverCharacteristics([Self.offer, Self.peerKey, Self.auth, Self.serverProof, Self.statusUUID, Self.dataUUID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard error == nil else { status = "خطا در کشف مشخصه‌های BLE"; return }
+        guard error == nil else {
+            central.cancelPeripheralConnection(peripheral)
+            resumeBLEDiscovery("خطا در کشف مشخصه‌های BLE")
+            return
+        }
         for characteristic in service.characteristics ?? [] {
             switch characteristic.uuid {
             case Self.offer: offerCharacteristic = characteristic
@@ -193,7 +198,8 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
             }
         }
         guard let offerCharacteristic, peerKeyCharacteristic != nil, authCharacteristic != nil, statusCharacteristic != nil, serverProofCharacteristic != nil, dataCharacteristic != nil else {
-            status = "مشخصه‌های Pairing کامل نیستند"
+            central.cancelPeripheralConnection(peripheral)
+            resumeBLEDiscovery("مشخصه‌های Pairing کامل نیستند")
             return
         }
         peripheral.readValue(for: offerCharacteristic)
