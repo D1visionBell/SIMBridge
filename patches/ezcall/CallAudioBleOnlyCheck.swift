@@ -22,5 +22,7 @@ precondition(iosAudio.contains("static let frameLength = 960"), "iOS Opus frame 
 precondition(androidOpus.contains("const val SAMPLE_RATE = 48_000"), "Android Opus sample rate must match iOS")
 precondition(androidOpus.contains("const val FRAME_SAMPLES = 960"), "Android Opus frame duration must match iOS")
 precondition(androidOpus.contains("MAX_BIT_RATE = 56_000"), "Android Opus bitrate ceiling changed")
+precondition(iosAudio.contains("min(56_000, payloadLimit * 400 * 2 / 3)"), "iOS Opus bitrate ceiling changed")
+precondition(androidOpus.contains("minOf(MAX_BIT_RATE, payloadLimit * 400 * 2 / 3)"), "Android/iOS Opus bitrate budget diverged")
 
 print("PASS: BLE-only call audio, no Local Network permission, and matched 48 kHz/20 ms Opus profile")
