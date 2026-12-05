@@ -826,7 +826,8 @@ assert "android.permission.MANAGE_ONGOING_CALLS" not in manifest
 assert "android.intent.action.DIAL" not in manifest and "SenderDialerActivity" not in manifest
 assert not (ROOT / "android/app/src/main/java/app/ezcall/android/SenderDialerActivity.kt").exists()
 android_sources = "\n".join(p.read_text() for p in (ROOT / "android/app/src/main/java").rglob("*.kt"))
-assert "ROLE_DIALER" not in android_sources and "ACTION_DIAL" not in android_sources and "SenderDialerActivity" not in android_sources
+violations = [token for token in ("ROLE_DIALER", "ACTION_DIAL", "SenderDialerActivity") if token in android_sources]
+assert not violations, f"Unexpected Android dialer references remain: {violations}"
 assert "IN_CALL_SERVICE_UI" not in manifest
 assert "ROLE_DIALER" not in main and "requestPhoneRole" not in main
 assert "SenderDialerActivity" not in main
