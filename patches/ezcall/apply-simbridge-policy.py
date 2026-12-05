@@ -230,7 +230,7 @@ for resource, entries in adb_strings.items():
     # These ADB recovery labels are intentionally English fallback strings;
     # suppress MissingTranslation lint until localized copies are provided.
     if resource.parent.name == "values":
-        entries = re.sub(r'<string name="(s_adb_recovery_[^"]+)"', r'<string name="\\1" translatable="false"', entries)
+        entries = re.sub(r'<string name="(s_adb_recovery_[^"]+)"', r'<string name="\1" translatable="false"', entries)
     if "s_adb_recovery_name" not in xml:
         xml = xml.replace("</resources>", entries + "</resources>")
     resource.write_text(xml)
