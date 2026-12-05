@@ -511,6 +511,16 @@ RELAY_ADB = once(
             handler.postDelayed(this, 15_000L)
         }
     }
+    private val companionRefresh = object : Runnable {
+        override fun run() {
+            if (LocalAdb.hasKey() &&
+                (AdbRecovery.isEnabled(this@RelayService) || LocalAdb.hasVerifiedSetup(this@RelayService))) {
+                runCatching { CallCompanionProvisioning.provision(this@RelayService) }
+                    .onFailure { Log.i("SimBridgeCompanion", "Telecom allowlist refresh deferred: \${it.message}") }
+            }
+            handler.postDelayed(this, 60_000L)
+        }
+    }
 ''',
     "ADB keep-alive runnable",
 )
@@ -525,6 +535,10 @@ RELAY_ADB = once(
             handler.removeCallbacks(keepAdbOn)
             handler.post(keepAdbOn)
         }
+        if (LocalAdb.hasKey()) {
+            handler.removeCallbacks(companionRefresh)
+            handler.post(companionRefresh)
+        }
 ''',
     "start ADB keep-alive monitor",
 )
@@ -535,6 +549,7 @@ RELAY_ADB = once(
 ''',
     '''    override fun onDestroy() {
         handler.removeCallbacks(keepAdbOn)
+        handler.removeCallbacks(companionRefresh)
         if (instance === this) instance = null
 ''',
     "stop ADB keep-alive monitor",
