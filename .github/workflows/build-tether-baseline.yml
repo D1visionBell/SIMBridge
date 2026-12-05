@@ -221,7 +221,6 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --console=plain \
-            :core:jacocoDebugReport :helper:jacocoDebugReport :app:jacocoDebugReport \
             :app:lintRelease :app:assembleRelease
       - name: Verify companion APK identity and role metadata
         run: |
