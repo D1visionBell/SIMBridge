@@ -569,35 +569,8 @@ RELAY_ADB = once(
 )
 RELAY.write_text(RELAY_ADB)
 
-# Force Android call media to BLE: do not open the optional LAN/UDP audio server.
-RELAY_BLE = RELAY.read_text()
-lan_marker = "lanPcmNegotiated = lanPcm && lanAudio != null"
-lan_end = RELAY_BLE.find(lan_marker)
-if lan_end < 0: raise SystemExit("disable Android LAN audio listener: marker not found")
-lan_start = RELAY_BLE.rfind("closeLanAudio()", 0, lan_end)
-if lan_start < 0: raise SystemExit("disable Android LAN audio listener: close marker not found")
-lan_line_start = RELAY_BLE.rfind("\n", 0, lan_start) + 1
-lan_line_end = RELAY_BLE.find("\n", lan_end)
-if lan_line_end < 0: lan_line_end = len(RELAY_BLE)
-RELAY_BLE = RELAY_BLE[:lan_line_start] + "                    closeLanAudio()\n                    lanPcmNegotiated = false\n" + RELAY_BLE[lan_line_end + 1:]
-RELAY_BLE = once(
-    RELAY_BLE,
-    '''                        .apply { if (lanPcmNegotiated) put(LanPcm.CAPABILITY, true) }
-                        .apply { lanAudio?.offer(this) }
-''',
-    "",
-    "remove LAN audio offer metadata",
-)
-RELAY_BLE = once(
-    RELAY_BLE,
-    "lanPcm = audioRouteV2 && channel.supportsLanAudio() && channel.supportsLanPcm())",
-    "lanPcm = false)",
-    "force BLE Opus audio on Android",
-)
-if ("LanAudio.listen(" in RELAY_BLE or "lanPcm = audioRouteV2" in RELAY_BLE
-        or "LanPcm.CAPABILITY" in RELAY_BLE or "lanAudio?.offer(this)" in RELAY_BLE):
-    raise SystemExit("SIMBridge BLE-only audio invariant failed in RelayService")
-RELAY.write_text(RELAY_BLE)
+# The earlier policy block already disables LAN media and verifies BLE-only routing.
+
 
 # Add lightweight 5-second Opus transport counters for A54/iTell A-B testing.
 CALL_AUDIO = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudio.kt"
