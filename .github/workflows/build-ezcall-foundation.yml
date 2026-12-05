@@ -75,6 +75,9 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Validate iOS overlay syntax
+        run: python3 -m py_compile patches/ezcall/apply-simbridge-ios.py
+
       - name: Apply SIMBridge iOS policy overlay
         run: python3 patches/ezcall/apply-simbridge-ios.py
 
