@@ -112,6 +112,8 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 - Tether در `upstream/tether` به‌عنوان مرجع ثانویه حفظ شد.
 - Overlay Android در `patches/ezcall/apply-simbridge-policy.py` اضافه شد: حذف ACTION_DIAL و درخواست ROLE_DIALER، حذف SenderDialerActivity از سورس و تمام ورودی‌های آن از Manifest، MainActivity و RelayService notification، تبدیل InCallService به non-UI، تعریف Call Companion، Provisioning با Wireless Debugging بعد از Pairing و شناسهٔ برنامهٔ `com.simbridge.gateway`.
 - Call Companion provisioning اکنون boot_id را ذخیره می‌کند تا در هر boot فقط یک بار AppOp و Telecom allowlist را ثبت کند؛ در شروع اولیهٔ CallAudio با connectPort انتخاب‌شده نیز بررسی می‌شود.
+- گزینهٔ اختیاری و پیش‌فرض‌خاموش ADB recovery اضافه شده است: پس از رضایت کاربر، WRITE_SECURE_SETTINGS و ACCESS_RESTRICTED_SETTINGS را می‌گیرد، از مسیر TLS فرمان `tcpip:5555` را می‌فرستد، اتصال legacy روی `127.0.0.1:5555` را با HMAC/ADB identity proof اعتبارسنجی می‌کند و در صورت موفقیت، ADB را پس از boot و هنگام اجرای RelayService فعال نگه می‌دارد. این گزینه Wi-Fi یا Wireless Debugging را روشن نمی‌کند.
+- ADB TCP ممکن است روی همهٔ رابط‌های شبکه گوش دهد؛ قبل از فعال‌سازی هشدار صریح نمایش داده می‌شود و وضعیت bind در نتیجه گزارش می‌شود. کارکرد بعد از reboot و نوع bind روی A54 هنوز باید روی دستگاه واقعی تأیید شود.
 - Overlay صوتی، مسیر LAN/Wi-Fi را در Android و iOS غیرفعال می‌کند تا رسانه فقط روی BLE باشد.
 - Overlay iOS در `patches/ezcall/apply-simbridge-ios.py` اضافه شد: حذف وابستگی Widget/AutoFill از اپ اصلی و تغییر نام برنامه به SIMBridge برای IPA قابل نصب با Sideloadly.
 - Workflow جدید `.github/workflows/build-ezcall-foundation.yml` برای build/test Android و بررسی Swift و بسته‌بندی APK/IPA ایجاد شد.
