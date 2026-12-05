@@ -92,3 +92,22 @@ Medium confidence: exact shell Binder startup lifecycle, how adbKeep toggles the
 Runtime-observed but version-uncertain: A54 source 3/device 18, CALL_ASSISTANT track attributes, MODE_CALL_REDIRECT and queue metrics.
 
 Unknown: exact iTell 1.7.52 bitrate/complexity/frame duration/FEC/DTX, whether koala maps to k7, and whether the native ALSA backend was used during the saved call.
+
+
+## 8. Additional evidence from the recovered APK file
+
+The project runtime contained `itell-1.7-52.apk`. Its SHA-256 is:
+
+`a417a262cc5067b5e7ec6f847bf6fc1d04ea438e7c65ea0ed4fc1c9c9ecea6d7`
+
+A raw DEX string-pool scan independently confirms the following UUID literals:
+
+- `7e1a0001-5b8f-4c2a-9d3e-2f6a1b0c9d01`
+- `7e1a0002-5b8f-4c2a-9d3e-2f6a1b0c9d01`
+- `7e1a0003-5b8f-4c2a-9d3e-2f6a1b0c9d01`
+- `7e1a0f01-0000-4000-8000-00000000f00d`
+- `7e1a0f03-0000-4000-8000-00000000f00d`
+
+The same DEX contains references to `openGattServer`, `addCharacteristic`, `notifyCharacteristicChanged`, `onCharacteristicWriteRequest`, `getCharacteristic`, and the `audioChar` identifier. This supports that the UUIDs belong to its GATT implementation, but a string-pool scan alone does **not** prove which UUID is the service, control characteristic, audio uplink or audio downlink. Direction, properties, MTU negotiation and framing remain to be mapped from code/data-flow analysis or a controlled BLE capture. Do not copy these UUIDs into SIMBridge until that mapping is confirmed.
+
+This APK hash and UUID list are static evidence only; they do not prove the audio codec settings or a particular runtime route.
