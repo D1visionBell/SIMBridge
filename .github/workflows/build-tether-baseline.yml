@@ -151,7 +151,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: simbridge-ezcall-ios-unsigned-ipa
-          path: $RUNNER_TEMP/simbridge-ipa/*
+          path: ${{ runner.temp }}/simbridge-ipa/*
           if-no-files-found: error
           retention-days: 14
 
