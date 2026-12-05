@@ -470,7 +470,9 @@ for values_file in (STRINGS, STRINGS_FA):
       }
     for name,value in texts.items():
         node=vr.find(f"string[@name='{name}']")
-        if node is not None: node.text=value
+        if node is None:
+            node=ET.SubElement(vr, "string", {"name": name})
+        node.text=value
     vt.write(values_file,encoding="utf-8",xml_declaration=True)
 
 # Prefer the already-enabled local TCP transport before waiting for a Wireless Debugging mDNS timeout.
