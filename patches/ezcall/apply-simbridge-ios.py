@@ -74,7 +74,7 @@ swift = sub_once(
 # Remove default-app-only fallback UI from the redial alert.
 swift = sub_once(
     swift,
-    r'(?ms)^            \.alert\("Couldn’t Redial".*?^\s*\}\n',
+    r'(?ms)^            \.alert\("Couldn’t Redial".*?(?=^            \.alert\(messageFallbackRecipient)',
     '''            .alert("Couldn’t Redial", isPresented: $showRedialError) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -181,6 +181,7 @@ swift = sub_once(
     "remove Phone Tools settings link",
 )
 swift = swift.replace('            Section("EasyCall") {', '            Section("SIMBridge") {')
+swift = swift.replace("Import Contacts to EasyCall", "Import Contacts to SIMBridge")
 swift = swift.replace(
     '''        .ezcallDestination(item: $phoneToolDestination) { destination in
             PhoneToolsView(relay: relay, focus: destination)
