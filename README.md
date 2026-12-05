@@ -1,83 +1,50 @@
-# ساخت APK پروژه SIMBridge با GitHub Actions
+# SIMBridge
 
-این مخزن طوری تنظیم شده است که GitHub به‌صورت ابری APK آزمایشی اندروید را بسازد. برای این کار نیازی به نصب Android Studio، JDK یا Gradle روی ویندوز نیست.
+SIMBridge is an Android-to-iPhone SIM gateway. The physical SIM remains in the Android phone; the iPhone is the receiving interface. The primary source foundation is the pinned [EZcall](https://github.com/ehsatn/EZcall) project, with selected Tether capabilities used only where they fill a verified gap. iTell is the quality and behavior benchmark.
 
-## روش پیشنهادی: GitHub Desktop
+## Current development line
 
-1. فایل `SIMBridge_GitHub_Ready.zip` را دانلود و Extract کنید.
-2. GitHub Desktop را نصب و وارد حساب GitHub خود شوید: https://desktop.github.com/
-3. از منوی `File > New repository` یک مخزن با نام `SIMBridge` بسازید. مسیر محلی را انتخاب کنید؛ برای شروع بهتر است مخزن را **Private** نگه دارید.
-4. محتویات پوشه Extract‌شده را داخل پوشه مخزن تازه‌ساخته‌شده کپی کنید. دقت کنید پوشه‌های `.github`، `android-gateway`، `ios-client`، `protocol` و فایل‌های README مستقیماً در ریشه مخزن قرار بگیرند؛ نباید یک پوشه اضافی `SIMBridge_MVP` بین ریشه مخزن و این پوشه‌ها ایجاد شود.
-5. در GitHub Desktop در قسمت Summary بنویسید `Add SIMBridge source and Android build workflow` و روی `Commit to main` بزنید.
-6. روی `Publish repository` کلیک کنید. برای توسعه اولیه گزینه Private را نگه دارید.
-7. پس از انتشار، در صفحه مخزن GitHub وارد زبانه `Actions` شوید و Workflow با نام `Build SIMBridge Android APK` را باز کنید.
-8. با هر Push به شاخه `main` یا `master`، ساخت خودکار اجرا می‌شود. برای اجرای دستی نیز `Run workflow` را بزنید.
-9. وقتی وضعیت اجرا سبز شد، وارد همان اجرای موفق شوید. پایین صفحه در بخش `Artifacts` فایل `SIMBridge-debug-APK` را دانلود کنید.
-10. ZIP دانلودشده را Extract کنید. فایل `app-debug.apk` داخل آن قرار دارد.
+- Branch: `simbridge/tether-1.3.3-migration`
+- Primary upstream: [EZcall](https://github.com/ehsatn/EZcall), pinned at `f7a772f01a055a6c599d4be10a68c88bfef6883c` in `upstream/ezcall`
+- Supplemental upstream: [Tether](https://github.com/amirwmr/tether), pinned at `v1.3.3` in `upstream/tether`
+- Product overlay: `patches/ezcall/apply-simbridge-ezcall.py`
+- Architecture and licensing notes: [UPSTREAM_EZCALL.md](UPSTREAM_EZCALL.md), [UPSTREAM_TETHER.md](UPSTREAM_TETHER.md)
+- Persian roadmap: [docs/EZCALL_EVALUATION_AND_SIMBRIDGE_ROADMAP_FA.md](docs/EZCALL_EVALUATION_AND_SIMBRIDGE_ROADMAP_FA.md)
+- Sideloadly IPA guide: [docs/SIMBRIDGE_IPA_SIDELOADLY_FA.md](docs/SIMBRIDGE_IPA_SIDELOADLY_FA.md)
 
-## روش جایگزین بدون GitHub Desktop
+## Non-negotiable product requirements
 
-می‌توانید از سایت GitHub یک Repository بسازید و فایل‌ها را با `Add file > Upload files` بارگذاری کنید؛ اما باید ساختار پوشه‌ها حفظ شود و پوشه مخفی `.github/workflows` نیز حتماً آپلود شود. برای جلوگیری از اشتباه در ساختار پوشه‌ها، GitHub Desktop پیشنهاد می‌شود.
+1. Samsung Phone remains Android's default dialer. SIMBridge must not request `ROLE_DIALER`, publish `ACTION_DIAL`, or expose an `IN_CALL_SERVICE_UI` replacement.
+2. Wireless debugging is allowed for initial user-approved provisioning. The paired phones use Bluetooth LE for daily operation.
+3. SMS, contacts, call signaling and call audio must not depend on Wi-Fi.
+4. Calls require real two-way PSTN audio, not signaling-only behavior.
+5. The iPhone uses native CallKit UI. TestFlight is not the delivery path; CI should provide an unsigned IPA and SHA-256 manifest for Sideloadly.
+6. Preserve upstream MIT notices and all third-party licenses.
 
-## ساختار لازم در ریشه Repository
+## Build and validation
 
-```text
-SIMBridge/
-├── .github/
-│   └── workflows/
-│       └── build-android-apk.yml
-├── android-gateway/
-│   ├── app/
-│   ├── build.gradle.kts
-│   └── settings.gradle.kts
-├── ios-client/
-├── protocol/
-├── docs/
-├── tools/
-├── README_FA.md
-└── README_GITHUB_FA.md
-```
+The workflow `.github/workflows/build-tether-baseline.yml` currently contains:
+- EZcall upstream baseline Android/iOS validation
+- SIMBridge Android APK build from the EZcall overlay
+- SIMBridge unsigned iOS IPA build from the EZcall overlay
+- Tether baseline and Call Companion experiments retained as supplemental references
 
-## تنظیمات ساخت
+The intended artifacts are:
+- `simbridge-ezcall-android-apk`
+- `simbridge-ezcall-ios-unsigned-ipa`
 
-Workflow از تنظیمات موجود پروژه استفاده می‌کند:
+Do not treat an artifact as release-ready until its workflow job has actually run and passed, the APK manifest has been checked for the no-default-dialer requirement, and the IPA identity/signature packaging has been verified.
 
-- JDK: 17
-- Gradle: 8.13 (نصب‌شده در Runner؛ Wrapper لازم نیست)
-- Android compile SDK: 36
-- Android build-tools: 36.0.0
-- Android min SDK: 34
-- Android target SDK: 36
-- خروجی: Debug APK با نام `app-debug.apk`
+## Important implementation caveats
 
-## نکات مهم
+- The pinned EZcall source documents Opus mono 48 kHz with 20 ms frames, AES-256-GCM audio packets, QR-authenticated pairing and BLE fallback.
+- Its documentation says that after Android restarts, Wireless debugging must be enabled again and call audio restarted. Re-pairing with a new code is not described as necessary, but A54 behavior must be confirmed.
+- The SIMBridge overlay removes EZcall's Android dialer role UI and optional Wi-Fi media path, declares Call Companion eligibility and attempts shell provisioning during initial Wireless debugging pairing. This is an implementation experiment until Android CI and physical A54 tests pass.
+- The Telecom companion allowlist command is not a stable public Android SDK API. Its behavior after Telecom process restart and on Samsung Android 17 remains a device acceptance test.
+- No current CI artifact is declared ready for two-phone testing until both new EZcall-based jobs pass and the actual APK/IPA are inspected.
 
-- این فایل **Debug APK** می‌سازد و برای آزمایش روی Galaxy A54/A53 است؛ خروجی Release امضاشده برای Google Play نیست.
-- برای نصب روی گوشی، APK را دانلود و منتقل کنید. هنگام نصب ممکن است لازم باشد اجازه `Install unknown apps` را برای مرورگر یا فایل‌منیجر فعال کنید.
-- اگر اجرای GitHub Actions قرمز شد، روی همان اجرای ناموفق کلیک کنید، مرحله قرمز `Build debug APK` را باز کنید و متن خطا را بفرستید. از روی خطا اصلاح می‌کنیم.
-- APK ساخته‌شده هنوز تأیید سازگاری با A53 و A54 محسوب نمی‌شود؛ نصب و آزمون واقعی روی هر دو لازم است.
-- کلید امضای Release، رمزها، فایل‌های keystore و اطلاعات خصوصی را هرگز به مخزن یا فایل Workflow اضافه نکنید. برای انتشار عمومی، امضای Release و مدیریت امن GitHub Secrets باید جداگانه تنظیم شود.
-- مخزن را تا زمان بررسی کد و تکمیل سیاست‌های مجوز SMS/تماس Google Play خصوصی نگه دارید؛ عمومی بودن مخزن به معنی تأیید برنامه در Google Play نیست.
+## Development principles
 
-
-## 0.1.13 – BLE-backed WebSocket authentication
-After a successful SIMBridge BLE pairing, the iOS client stores the pairing secret in Keychain and Android stores it encrypted with Android Keystore. WebSocket authentication can then use a fresh HMAC-SHA256 challenge-response, so the user no longer needs to type the legacy token. The Android IP address and Connect action are still required. The legacy token remains as a fallback. Note: this release authenticates the WebSocket session; it does not yet encrypt SMS payloads end-to-end.
-
-
-## نسخه 0.1.16
-
-همگام‌سازی مخاطبین اندروید به آیفون از طریق BLE رمزنگاری‌شده اضافه شده است. برای جزئیات و روش آزمایش به `docs/RELEASE_NOTES_0_1_16_FA.md` مراجعه کنید.
-
-
-## Version 0.1.17
-
-Fixes BLE contact-sync crashes by bounding notification fragments to the negotiated ATT MTU and the 512-byte GATT attribute-value limit. Notification errors are handled without crashing the gateway. The encrypted frame format and SMS path remain unchanged.
-
-
-## تماس‌ها / Call status (0.1.18)
-
-نسخه 0.1.18 وضعیت تماس هر سیم‌کارت را از Android به آیفون از مسیر BLE رمزنگاری‌شده می‌فرستد. نمایش شماره تماس‌گیرنده اختیاری است و به مجوز حساس `READ_CALL_LOG` وابسته است؛ بدون آن، وضعیت تماس و اسلات سیم‌کارت همچنان گزارش می‌شود. آیفون شماره را با مخاطبین همگام‌شده تطبیق می‌دهد. پاسخ، رد، تماس خروجی و انتقال صدا هنوز در این نسخه پیاده‌سازی نشده‌اند.
-
-## Version 0.1.19 — Incoming call screen
-
-When `CALL_STATE_CHANGED` with `RINGING` reaches iOS, the app now presents an in-app full-screen incoming-call view. It resolves the caller against synced contacts and displays the phone number and SIM slot when available. The view closes when `IDLE` arrives. Answer/reject controls are not implemented yet. See `docs/RELEASE_NOTES_0_1_19_FA.md` for the test plan.
+- EZcall supplies the product structure, BLE protocol, pairing, sync, iOS receiver and initial audio implementation.
+- Tether contributes only independently reviewed improvements absent or weaker in EZcall, especially the non-UI Telecom companion experiment and call lifecycle/route handling.
+- iTell is used as the comparative benchmark for audio quality, Bluetooth-only behavior, latency, recovery and user experience; do not copy undocumented behavior without evidence.
