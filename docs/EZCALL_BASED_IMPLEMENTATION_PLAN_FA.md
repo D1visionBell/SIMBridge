@@ -106,23 +106,23 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 
 ## پیشرفت پیاده‌سازی EZcall foundation — 2026-12-05
 
-- شاخهٔ مستقل `simbridge/ezcall-mainline` مستقیماً از `main` ساخته شد؛ `main` دست‌نخورده است.
+- شاخهٔ مستقل `simbridge/ezcall-mainline` مستقیماً از `main` ساخته شد؛ `main` دست‌نخورده است. PR آزمایشی شمارهٔ 3: https://github.com/D1visionBell/SIMBridge/pull/3
 - EZcall روی Commit ثابت `f7a772f01a055a6c599d4be10a68c88bfef6883c` در `upstream/ezcall` اضافه شد.
 - Tether در `upstream/tether` به‌عنوان مرجع ثانویه حفظ شد.
-- Overlay Android در `patches/ezcall/apply-simbridge-policy.py` اضافه شد: حذف ACTION_DIAL و درخواست ROLE_DIALER، حذف UI تماس جایگزین، تبدیل InCallService به non-UI، تعریف Call Companion، Provisioning با Wireless Debugging بعد از Pairing و شناسهٔ برنامهٔ `com.simbridge.gateway`.
+- Overlay Android در `patches/ezcall/apply-simbridge-policy.py` اضافه شد: حذف ACTION_DIAL و درخواست ROLE_DIALER، حذف تمام ورودی‌های SenderDialerActivity از Manifest، MainActivity و RelayService notification، تبدیل InCallService به non-UI، تعریف Call Companion، Provisioning با Wireless Debugging بعد از Pairing و شناسهٔ برنامهٔ `com.simbridge.gateway`.
 - Overlay صوتی، مسیر LAN/Wi-Fi را در Android و iOS غیرفعال می‌کند تا رسانه فقط روی BLE باشد.
 - Overlay iOS در `patches/ezcall/apply-simbridge-ios.py` اضافه شد: حذف وابستگی Widget/AutoFill از اپ اصلی و تغییر نام برنامه به SIMBridge برای IPA قابل نصب با Sideloadly.
 - Workflow جدید `.github/workflows/build-ezcall-foundation.yml` برای build/test Android و بررسی Swift و بسته‌بندی APK/IPA ایجاد شد.
 
 ### بررسی‌های محلی انجام‌شده روی ZIP ارسالی
 
-- تمام anchorهای تغییرات Android و iOS روی سورس ZIP منطبق شدند و تبدیل‌های overlay بدون خطا اجرا شدند.
+- تمام anchorهای تغییرات Android و iOS روی سورس ZIP منطبق شدند و تبدیل‌های overlay بدون خطا اجرا شدند؛ یک بررسی مجدد هم نشان داد هیچ مسیر اجرایی به SenderDialerActivity در Manifest/MainActivity/RelayService باقی نمانده است.
 - بررسی‌های policy تأیید کردند ACTION_DIAL، ROLE_DIALER و IN_CALL_SERVICE_UI از مسیر Android حذف می‌شوند.
 - Kotlin فایل‌های جدید CallCompanionAccess و CallCompanionProvisioning با stubهای API کامپایل شدند.
 - `ios/Checks/CallRoutingCheck.swift` موفق شد.
 - بررسی Swift مبتنی بر CryptoKit در این محیط Linux اجرا نشد، چون CryptoKit در Swift Linux در دسترس نیست؛ باید در macOS CI اجرا شود.
 - Gradle در این محیط اجرا نشد، چون wrapper نیاز به دانلود Gradle دارد و دسترسی شبکهٔ این محیط مسدود است.
-- GitHub Actions runهای `47478933344` و بعدی بلافاصله با runner_id صفر و بدون هیچ step خاتمه یافتند؛ بنابراین این failureها هنوز نتیجهٔ build/test نیستند و باید دسترسی/ظرفیت runner در GitHub بررسی شود.
+- GitHub Actions runهای `47478933344`، `47479608286` و اجراهای بین آن‌ها بلافاصله با runner_id صفر و بدون هیچ step خاتمه یافتند؛ بنابراین این failureها هنوز نتیجهٔ build/test نیستند و باید دسترسی/ظرفیت runner در GitHub بررسی شود.
 
 ### محدودیت‌های باز
 
