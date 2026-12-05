@@ -70,25 +70,25 @@ swift = sub_once(
 )
 swift = sub_once(
     swift,
-    r'^    private var updateRequired: Bool \{.*?^\\s*\\}\n',
+    r'^    private var updateRequired: Bool \{.*?^\s*\}\n',
     '    private var updateRequired: Bool { false }\n',
     "disable remote minimum-build gate",
 )
 swift = sub_once(
     swift,
-    r'(?ms)^            if #available\\(iOS 18\\.0, \\*\\) \\{\\n                Section \\{\\n                    PasscodeAutoFillPermission\\(relay: relay\\).*?^            \\}\\n',
+    r'(?ms)^            if #available\(iOS 18\.0, \*\) \{\n                Section \{\n                    PasscodeAutoFillPermission\(relay: relay\).*?^            \}\n',
     "",
     "remove AutoFill extension settings row",
 )
 swift = sub_once(
     swift,
-    r'^@available\\(iOS 18\\.0, \\*\\)\\nprivate struct PasscodeAutoFillPermission: View \\{.*?(?=^@MainActor\\nprivate final class KeypadTones)',
+    r'^@available\(iOS 18\.0, \*\)\nprivate struct PasscodeAutoFillPermission: View \{.*?(?=^@MainActor\nprivate final class KeypadTones)',
     "",
     "remove AutoFill extension controller",
 )
 swift = sub_once(
     swift,
-    r'(?ms)^private struct RequiredUpdateView: View \\{.*\\Z',
+    r'(?ms)^private struct RequiredUpdateView: View \{.*\Z',
     "",
     "remove TestFlight-only forced update screen",
 )
