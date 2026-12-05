@@ -142,6 +142,13 @@ swift = sub_once(
 )
 swift = swift.replace("        openDefaultMessageIfReady()\n", "")
 swift = swift.replace("            .onOpenURL(perform: openURL)\n", "")
+
+swift = sub_once(
+    swift,
+    r'(?ms)^            \.alert\(messageFallbackRecipient\?.*?(?=^            \.alert\("Call Audio Unavailable")',
+    "",
+    "remove default messaging fallback alert",
+)
 swift = swift.replace("                phoneToolDestination = nil\n", "")
 swift = swift.replace("                openPhoneToolIfReady()\n", "")
 swift = swift.replace("                openWidgetActionIfReady()\n", "")
