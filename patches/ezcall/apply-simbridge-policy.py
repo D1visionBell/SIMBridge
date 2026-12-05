@@ -548,7 +548,7 @@ internal object AdbRecovery {
         val listeners = runCatching {
             LocalAdb.shellLegacy(context, "ss -ltn | grep ':5555' || true", PORT)
         }.getOrDefault("")
-        val exposed = listOf("0.0.0.0:5555", ":::5555", "*:5555").any(listeners::contains)
+        val exposed = listOf("0.0.0.0:5555", ":::5555", "[::]:5555", "*:5555").any(listeners::contains)
         prefs(context).edit()
             .putBoolean(ENABLED, true)
             .putInt(ORIGINAL_ADB, originalAdb)
