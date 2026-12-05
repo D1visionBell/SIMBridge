@@ -132,8 +132,10 @@ main = once(
             if (display.paired || AdbRecovery.isEnabled(this)) {
                 var recoveryRow: SettingsRow? = null
                 val row = settingsRow(R.drawable.ic_bluetooth, getString(R.string.s_adb_recovery_name),
-                    getString(if (AdbRecovery.isEnabled(this)) R.string.s_adb_recovery_enabled
-                        else R.string.s_adb_recovery_detail), enabled = !display.busy) {
+                    getString(if (AdbRecovery.isEnabled(this)) {
+                        if (AdbRecovery.isExposed(this)) R.string.s_adb_recovery_exposed
+                        else R.string.s_adb_recovery_enabled
+                    } else R.string.s_adb_recovery_detail), enabled = !display.busy) {
                     recoveryRow?.let { showAdbRecoveryDialog(it) }
                 }
                 recoveryRow = row
@@ -167,8 +169,10 @@ main = once(
                     runOnUiThread {
                         progress.dismiss()
                         row.detail.text = getString(
-                            if (AdbRecovery.isEnabled(this)) R.string.s_adb_recovery_enabled
-                            else R.string.s_adb_recovery_detail
+                            if (AdbRecovery.isEnabled(this)) {
+                                if (AdbRecovery.isExposed(this)) R.string.s_adb_recovery_exposed
+                                else R.string.s_adb_recovery_enabled
+                            } else R.string.s_adb_recovery_detail
                         )
                         val messageRes = if (enabled) R.string.s_adb_recovery_disabled
                             else if (result.getOrNull() == true) R.string.s_adb_recovery_exposed
