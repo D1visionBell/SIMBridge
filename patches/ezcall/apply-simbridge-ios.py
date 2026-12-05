@@ -27,6 +27,74 @@ project = project[:target.start()] + target.group(1) + '();' + project[target.en
 if 'Embed App Extensions' in project: raise SystemExit('Main app still embeds optional extensions')
 PROJECT.write_text(project)
 
+# Harden BLE recovery when iOS restores a stale CoreBluetooth peripheral.
+CONTROLLER = ROOT / "ios/ezcall/RelayController.swift"
+controller = CONTROLLER.read_text()
+old_connect = """        if preferSavedPeer, let id = pairing?.peripheralID,
+           let saved = manager.retrievePeripherals(withIdentifiers: [id]).first, saved.state != .disconnecting {
+            connect(saved)
+        } else {
+            status = .searching
+            scanForRelay(using: manager)
+        }"""
+new_connect = """        if preferSavedPeer, let id = pairing?.peripheralID,
+           let saved = manager.retrievePeripherals(withIdentifiers: [id]).first,
+           saved.state == .connected || saved.state == .disconnected || saved.state == .connecting {
+            connect(saved)
+        } else {
+            status = .searching
+            scanForRelay(using: manager)
+        }"""
+controller = once(controller, old_connect, new_connect, "avoid stale disconnecting saved BLE peer")
+old_state = """        if candidate.state == .connected {
+            beginDiscovery(candidate)
+            return
+        } else if candidate.state == .disconnected {
+            if #available(iOS 17, *) {
+                manager.connect(candidate, options: [CBConnectPeripheralOptionEnableAutoReconnect: true])
+            } else {
+                manager.connect(candidate, options: nil)
+            }
+        }
+        if candidate.identifier == pairing?.peripheralID {
+            // A system connection request survives suspension. Scan as well if Android changes its address.
+            scanForRelay(using: manager)
+        } else {
+            armHandshakeDeadline(12, "Android didn’t respond. Looking for it again.")
+        }"""
+new_state = """        switch candidate.state {
+        case .connected:
+            beginDiscovery(candidate)
+            return
+        case .disconnected:
+            if #available(iOS 17, *) {
+                manager.connect(candidate, options: [CBConnectPeripheralOptionEnableAutoReconnect: true])
+            } else {
+                manager.connect(candidate, options: nil)
+            }
+            armHandshakeDeadline(18, "Android didn’t reconnect. Searching for it again.")
+        case .connecting:
+            armHandshakeDeadline(18, "Android’s Bluetooth connection stalled. Searching again.")
+        case .disconnecting:
+            peripheral = nil
+            retryTimer = after(1) { relay in
+                relay.retryTimer = nil
+                relay.tryConnect(preferSavedPeer: false)
+            }
+            return
+        @unknown default:
+            peripheral = nil
+            retryTimer = after(1) { relay in
+                relay.retryTimer = nil
+                relay.tryConnect(preferSavedPeer: false)
+            }
+            return
+        }
+        if candidate.identifier == pairing?.peripheralID || candidate.state == .disconnected {
+            scanForRelay(using: manager)
+        }"""
+controller = once(controller, old_state, new_state, "recover stale CoreBluetooth connection state")
+CONTROLLER.write_text(controller)
 # Rebrand the static Info.plist; the upstream target does not generate it from build settings.
 INFO = ROOT / "ios/ezcall/Info.plist"
 info = plistlib.loads(INFO.read_bytes())
