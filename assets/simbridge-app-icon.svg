@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#75F7FF"/><stop offset=".5" stop-color="#00B9FF"/><stop offset="1" stop-color="#00F0C8"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#D8FFFF"/><stop offset=".45" stop-color="#008FFF"/><stop offset="1" stop-color="#36F6D4"/></linearGradient>
+<radialGradient id="bg"><stop stop-color="#0B2C72"/><stop offset="1" stop-color="#020A27"/></radialGradient>
+<filter id="g" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="16" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+<g fill="none" stroke="url(#c)" stroke-width="24" stroke-linecap="round" filter="url(#g)"><path d="M365 220 Q512 85 659 220"/><path d="M415 275 Q512 188 609 275"/></g>
+<g fill="#071B48" stroke="url(#c)" stroke-width="22"><rect x="128" y="300" width="300" height="480" rx="58"/><rect x="596" y="300" width="300" height="480" rx="58"/></g>
+<g fill="url(#c)"><rect x="185" y="392" width="186" height="230" rx="28"/><rect x="653" y="392" width="186" height="230" rx="28"/></g>
+<g fill="#06224C"><rect x="210" y="430" width="146" height="150" rx="20"/><rect x="678" y="430" width="146" height="150" rx="20"/></g>
+<g fill="url(#c)"><rect x="228" y="448" width="48" height="48" rx="9"/><rect x="290" y="448" width="48" height="48" rx="9"/><rect x="228" y="510" width="48" height="48" rx="9"/><rect x="290" y="510" width="48" height="48" rx="9"/><rect x="696" y="448" width="48" height="48" rx="9"/><rect x="758" y="448" width="48" height="48" rx="9"/><rect x="696" y="510" width="48" height="48" rx="9"/><rect x="758" y="510" width="48" height="48" rx="9"/></g>
+<path d="M350 690 C430 690 430 470 512 470 C594 470 594 690 674 690" fill="none" stroke="url(#b)" stroke-width="94" stroke-linecap="round" filter="url(#g)"/>
+<path d="M350 690 C430 690 430 470 512 470 C594 470 594 690 674 690" fill="none" stroke="#D8FFFF" stroke-opacity=".35" stroke-width="13" stroke-linecap="round"/>
+<g fill="none" stroke="#BDFEFF" stroke-width="22" stroke-linejoin="round" stroke-linecap="round" filter="url(#g)" transform="translate(512 850)"><path d="M0 -88 V88 L58 30 L-58 -30 M0 -88 L58 -30 L-58 30"/></g>
+</svg>

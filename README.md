@@ -29,9 +29,9 @@ The workflow `.github/workflows/build-tether-baseline.yml` currently contains:
 - SIMBridge unsigned iOS IPA build from the EZcall overlay
 - Tether baseline and Call Companion experiments retained as supplemental references
 
-The intended artifacts are:
-- `simbridge-ezcall-android-apk`
-- `simbridge-ezcall-ios-unsigned-ipa`
+The Android test APK is signed during CI with a temporary test key; the iOS IPA remains unsigned for Sideloadly. The intended artifacts are:
+- `simbridge-android-apk`
+- `simbridge-ios-unsigned-ipa`
 
 Do not treat an artifact as release-ready until its workflow job has actually run and passed, the APK manifest has been checked for the no-default-dialer requirement, and the IPA identity/signature packaging has been verified.
 
