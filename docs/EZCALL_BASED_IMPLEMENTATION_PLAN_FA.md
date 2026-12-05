@@ -114,17 +114,20 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 - Call Companion provisioning اکنون AppOp مربوط به MANAGE_ONGOING_CALLS را یک بار در هر boot ثبت می‌کند؛ چون Telecom allowlist موقتی است، آن را هنگام راه‌اندازی صوت و با watchdog هر ۶۰ ثانیه در سرویس foreground دوباره اعمال می‌کند.
 - گزینهٔ اختیاری و پیش‌فرض‌خاموش ADB recovery اضافه شده است: پس از رضایت کاربر، WRITE_SECURE_SETTINGS و ACCESS_RESTRICTED_SETTINGS را می‌گیرد، از مسیر TLS فرمان `tcpip:5555` را می‌فرستد، اتصال legacy روی `127.0.0.1:5555` را با HMAC/ADB identity proof اعتبارسنجی می‌کند و در صورت موفقیت، ADB را پس از boot و هنگام اجرای RelayService فعال نگه می‌دارد. این گزینه Wi-Fi یا Wireless Debugging را روشن نمی‌کند.
 - ADB TCP ممکن است روی همهٔ رابط‌های شبکه گوش دهد؛ قبل از فعال‌سازی هشدار صریح نمایش داده می‌شود و وضعیت bind در نتیجه گزارش می‌شود. کارکرد بعد از reboot و نوع bind روی A54 هنوز باید روی دستگاه واقعی تأیید شود.
-- Overlay صوتی، مسیر LAN/Wi-Fi را در Android و iOS غیرفعال می‌کند تا رسانه فقط روی BLE باشد.
+- Overlay صوتی، مسیر LAN/Wi-Fi را در Android و iOS غیرفعال می‌کند: Android سرور LAN را باز نمی‌کند و `lanPcm=false` است؛ iOS نیز capabilityهای `lan_audio` و `lan_pcm_10` را تبلیغ نمی‌کند، `LanAudio` را نمی‌سازد و `NSLocalNetworkUsageDescription` حذف می‌شود.
 - Overlay iOS در `patches/ezcall/apply-simbridge-ios.py` اضافه شد: حذف وابستگی Widget/AutoFill از اپ اصلی و تغییر نام برنامه به SIMBridge برای IPA قابل نصب با Sideloadly.
 - Workflow جدید `.github/workflows/build-ezcall-foundation.yml` برای build/test Android و بررسی Swift و بسته‌بندی APK/IPA ایجاد شد.
+- کدهای SIMBridge از scriptهای طولانی جدا شدند و در `patches/ezcall/AdbRecovery.kt`، `CallCompanionAccess.kt`، `CallCompanionProvisioning.kt`، `CallAudioRouteTest.kt` و `CallAudioBleOnlyCheck.swift` قابل مشاهده‌اند.
+- پروفایل صوتی فعلی EZcall در دو سمت Opus تک‌کاناله، 48 kHz، فریم 960 نمونه‌ای/20 ms و سقف 56 kbps است. فعلاً تغییرش نمی‌دهیم؛ نرخ PCM مشاهده‌شدهٔ 16 kHz در لاگ‌های iTell به‌تنهایی تنظیم Opus نهایی را مشخص نمی‌کند. مقایسهٔ A/B روی همان دستگاه‌ها معیار تغییر خواهد بود.
 
 ### بررسی‌های محلی انجام‌شده روی ZIP ارسالی
 
-- تمام anchorهای تغییرات Android و iOS روی سورس ZIP منطبق شدند و تبدیل‌های overlay بدون خطا اجرا شدند؛ یک بررسی مجدد هم نشان داد هیچ مسیر اجرایی به SenderDialerActivity در Manifest/MainActivity/RelayService باقی نمانده است.
+- Anchorهای اصلی overlay با سورس ZIP ارسالی تطبیق داده شدند و مسیرهای حذف Dialer بررسی شدند. پس از آخرین تغییرات BLE-only و ADB recovery، اجرای کامل overlayها و build واقعی هنوز در انتظار runner است؛ بنابراین موفقیت نهایی overlay ادعا نمی‌شود.
 - بررسی‌های policy تأیید کردند ACTION_DIAL، ROLE_DIALER و IN_CALL_SERVICE_UI از مسیر Android حذف می‌شوند.
 - APK واقعی iTell 1.7.52 از Library بازیابی و DEX string/method inspection انجام شد: `grantSelf` شامل WRITE_SECURE_SETTINGS و ACCESS_RESTRICTED_SETTINGS است؛ ADB controller شامل `settings put global adb_enabled 1`، `tcpip:5555` و `service.adb.tcp.port` است. رفتار دقیق و bind scope هنوز نیاز به تست دارد.
 - ShellBinderProvider در SIMBridge هنوز پیاده‌سازی نشده؛ فعلاً audio helper خود EZcall با loopback TCP و HMAC احراز هویت می‌شود.
-- Kotlin فایل‌های جدید CallCompanionAccess و CallCompanionProvisioning با stubهای API کامپایل شدند.
+- Kotlin فایل‌های CallCompanionAccess و CallCompanionProvisioning با stubهای API کامپایل شدند؛ AdbRecovery نیز با stubهای Android کامپایل و تست میزبان enable/keep-alive/disable را گذراند.
+- اسکریپت Swift مربوط به BLE-only و parity پروفایل Opus با fixture محلی اجرا شد؛ بررسی واقعی فایل‌های overlay شده باید در macOS CI انجام شود.
 - `ios/Checks/CallRoutingCheck.swift` موفق شد.
 - بررسی Swift مبتنی بر CryptoKit در این محیط Linux اجرا نشد، چون CryptoKit در Swift Linux در دسترس نیست؛ باید در macOS CI اجرا شود.
 - Gradle در این محیط اجرا نشد، چون wrapper نیاز به دانلود Gradle دارد و دسترسی شبکهٔ این محیط مسدود است.
@@ -134,5 +137,5 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 
 - Call Companion روی Samsung A54 هنوز روی دستگاه اثبات نشده است. فرمان `cmd telecom add-or-remove-call-companion-app` یک مسیر shell/test override است و ممکن است پس از restart سرویس Telecom نیاز به ثبت مجدد داشته باشد.
 - helper صوتی shell در EZcall طبق مستند upstream با restart اندروید متوقف می‌شود؛ روشن‌کردن دوبارهٔ آن بدون Wireless Debugging یا Wi-Fi هنوز حل نشده است. گزینه‌های iTell شامل grant یک‌بارهٔ WRITE_SECURE_SETTINGS و recovery از ADB بررسی می‌شوند، اما هیچ ADB TCP یا re-enable خودکار بدون رضایت صریح فعال نخواهد شد.
-- کیفیت صدای BLE-only هنوز با تماس واقعی روی A54/iPhone و در مقایسه با iTell اندازه‌گیری نشده است.
+- کیفیت صدای BLE-only هنوز با تماس واقعی روی A54/iPhone و در مقایسه با iTell اندازه‌گیری نشده است؛ تست باید packet loss، jitter، bitrate، تأخیر، underrun و کیفیت ادراکی را ثبت کند.
 - IPA unsigned و APK هنوز از CI دریافت نشده‌اند؛ workflow باید روی runner واقعی سبز شود.
