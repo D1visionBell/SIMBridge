@@ -140,23 +140,35 @@ final class BLEPairingManager: NSObject, ObservableObject, @preconcurrency CBCen
         peripheral.discoverServices([Self.service])
     }
 
+    private func resumeBLEDiscovery(_ reason: String) {
+        peripheral = nil
+        offerCharacteristic = nil
+        peerKeyCharacteristic = nil
+        authCharacteristic = nil
+        statusCharacteristic = nil
+        serverProofCharacteristic = nil
+        dataCharacteristic = nil
+        isDataChannelReady = false
+        outboundFragments.removeAll()
+        isWritingFragment = false
+        resetRxFragments()
+        clientDataSequence = 0
+        lastServerDataSequence = 0
+        guard expectedServerKey != nil, central.state == .poweredOn else { return }
+        status = "\(reason)؛ جست‌وجوی مجدد دستگاه اندروید…"
+        // CoreBluetooth does not guarantee another discovery callback after a
+        // failed connect/disconnect. Explicitly restart scanning in both the
+        // pre-pair and post-pair states instead of leaving the UI stuck forever.
+        central.stopScan()
+        central.scanForPeripherals(withServices: [Self.service], options: nil)
+    }
+
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        status = "اتصال BLE ناموفق: \(error?.localizedDescription ?? "unknown")"
-        self.peripheral = nil
+        resumeBLEDiscovery("اتصال BLE ناموفق بود: \(error?.localizedDescription ?? "unknown")")
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        isDataChannelReady = false
-        outboundFragments.removeAll(); isWritingFragment = false; resetRxFragments()
-        clientDataSequence = 0; lastServerDataSequence = 0
-        if !isPaired { status = "اتصال BLE قطع شد" }
-        else {
-            status = "BLE قطع شد؛ تلاش برای اتصال مجدد…"
-            if central.state == .poweredOn {
-                central.scanForPeripherals(withServices: [Self.service], options: nil)
-            }
-        }
-        self.peripheral = nil
+        resumeBLEDiscovery("اتصال BLE قطع شد")
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
