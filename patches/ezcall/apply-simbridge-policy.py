@@ -528,11 +528,11 @@ for icon_path in (
     icon = once(
         icon,
         '    <group android:translateX="32" android:translateY="32">',
-        '    <group android:pivotX="128" android:pivotY="128" android:scaleX="1.30" android:scaleY="1.30">\\n'
+        '    <group android:pivotX="128" android:pivotY="128" android:scaleX="1.30" android:scaleY="1.30">\n'
         '        <group android:translateX="32" android:translateY="32">',
         f"scale original Android launcher mark: {icon_path.name}",
     )
-    icon = once(icon, '    </group>\\n</vector>', '        </group>\\n    </group>\\n</vector>',
+    icon = once(icon, '    </group>\n</vector>', '        </group>\n    </group>\n</vector>',
                 f"close scaled original Android launcher mark: {icon_path.name}")
     icon_path.write_text(icon)
 
