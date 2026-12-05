@@ -13,7 +13,8 @@ MANIFEST = ROOT / "android/app/src/main/AndroidManifest.xml"
 MAIN = ROOT / "android/app/src/main/java/app/ezcall/android/MainActivity.kt"
 INCALL = ROOT / "android/app/src/main/java/app/ezcall/android/SenderInCallService.kt"
 PAIRING = ROOT / "android/app/src/main/java/app/ezcall/android/WirelessPairing.kt"
-ACCESS = ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionAccess.kt"
+RELAY = ROOT / "android/app/src/main/java/app/ezcall/android/RelayService.kt"
+
 
 def once(text: str, old: str, new: str, label: str) -> str:
     count = text.count(old)
@@ -21,7 +22,8 @@ def once(text: str, old: str, new: str, label: str) -> str:
         raise SystemExit(f"{label}: expected exactly one source anchor, found {count}")
     return text.replace(old, new, 1)
 
-# Android manifest: the Samsung Phone app retains the default dialer role.
+
+# Android manifest: Samsung Phone remains the default dialer and owns call UI.
 manifest = MANIFEST.read_text()
 manifest, aliases = re.subn(
     r'\s*<activity-alias\s+android:name="\.SenderDialEntry".*?</activity-alias>',
@@ -32,20 +34,22 @@ manifest, aliases = re.subn(
 )
 if aliases != 1:
     raise SystemExit(f"SenderDialEntry removal: expected one activity-alias, found {aliases}")
+
 manifest, ui_meta = re.subn(
     r'\s*<meta-data\s+android:name="android\.telecom\.IN_CALL_SERVICE_UI"[^>]*/>',
     "",
     manifest,
     count=1,
 )
+if ui_meta != 1:
+    raise SystemExit(f"IN_CALL_SERVICE_UI removal: expected one metadata element, found {ui_meta}")
+
 manifest = once(
     manifest,
     '        <activity android:name=".SenderDialerActivity" android:exported="false" />',
     "",
     "remove Android replacement call activity",
 )
-if ui_meta != 1:
-    raise SystemExit(f"IN_CALL_SERVICE_UI removal: expected one metadata element, found {ui_meta}")
 manifest = once(
     manifest,
     '    <uses-permission android:name="android.permission.READ_CONTACTS" />',
@@ -54,9 +58,12 @@ manifest = once(
     "CALL_COMPANION_APP permission",
 )
 ET.fromstring(manifest)
-if "android.intent.action.DIAL" in manifest or "IN_CALL_SERVICE_UI" in manifest or "SenderDialerActivity" in manifest:
+if any(token in manifest for token in (
+    "android.intent.action.DIAL", "IN_CALL_SERVICE_UI", "SenderDialerActivity"
+)):
     raise SystemExit("Android manifest still exposes dialer or in-call UI")
 MANIFEST.write_text(manifest)
+
 
 # Remove the onboarding control that asks Android to make EZcall the default dialer.
 main = MAIN.read_text()
@@ -104,13 +111,13 @@ main = once(
     "",
     "default dialer settings row",
 )
-if "ROLE_DIALER" in main or "requestPhoneRole" in main or "SenderDialerActivity" in main or "ACTION_DIAL" in main:
-    raise SystemExit("MainActivity still contains a default-dialer request")
+if any(token in main for token in ("ROLE_DIALER", "requestPhoneRole", "SenderDialerActivity", "ACTION_DIAL")):
+    raise SystemExit("MainActivity still contains a default-dialer request or replacement call UI")
 MAIN.write_text(main)
 
+
 # Keep the InCallService as a non-UI companion. Never launch a replacement call screen.
-incall = INCALL.read_text()
-incall = incall.replace("import android.app.role.RoleManager\n", "")
+incall = INCALL.read_text().replace("import android.app.role.RoleManager\n", "")
 incall = once(
     incall,
     '''    override fun onBringToForeground(showDialpad: Boolean) {
@@ -154,12 +161,12 @@ incall = once(
 ''',
     "replace dialer role gate with companion eligibility",
 )
-if "ROLE_DIALER" in incall or "SenderDialerActivity" in incall or "setFullScreenIntent" in incall:
+if any(token in incall for token in ("ROLE_DIALER", "SenderDialerActivity", "setFullScreenIntent")):
     raise SystemExit("InCallService still contains default-dialer UI behavior")
 INCALL.write_text(incall)
 
-# SIMBridge media is BLE-only. Keep the optional LAN audio path out of the active call route.
-RELAY = ROOT / "android/app/src/main/java/app/ezcall/android/RelayService.kt"
+
+# Relay notification also opens the main app, never an Android-side call screen.
 relay = RELAY.read_text()
 relay = once(
     relay,
@@ -176,10 +183,8 @@ relay = once(
 ''',
     "remove replacement call UI from relay notification",
 )
-relay = once(
-    relay,
-    '''                    closeLanAudio()
-relay = RELAY.read_text()
+
+# SIMBridge media is BLE-only. Keep the optional LAN audio path out of the active call route.
 relay = once(
     relay,
     '''                    closeLanAudio()
@@ -217,14 +222,20 @@ relay = once(
     '''            lanPcm = false)''',
     "force BLE PCM framing",
 )
-if "LanAudio.listen" in relay or "lanPcm = audioRouteV2" in relay or "SenderDialerActivity" in relay:
-    raise SystemExit("Android relay still enables LAN media")
+if any(token in relay for token in ("LanAudio.listen", "lanPcm = audioRouteV2", "SenderDialerActivity")):
+    raise SystemExit("Android relay still enables LAN media or replacement call UI")
 RELAY.write_text(relay)
 
+
+# iOS media stays on the authenticated BLE audio characteristics.
 IOS_RELAY = ROOT / "ios/ezcall/RelayController.swift"
 ios = IOS_RELAY.read_text()
-ios = once(ios, "        let lanPCM = session != nil && start.lan_pcm_10 == true",
-          "        let lanPCM = false", "force iOS BLE media")
+ios = once(
+    ios,
+    "        let lanPCM = session != nil && start.lan_pcm_10 == true",
+    "        let lanPCM = false",
+    "force iOS BLE media",
+)
 ios = once(
     ios,
     '''            if audioSession != nil, let hosts = start.lan_hosts, let port = start.lan_port {
@@ -248,6 +259,7 @@ if "let lanPCM = session != nil" in ios or "lanAudio = LanAudio(" in ios:
     raise SystemExit("iOS relay still enables LAN media")
 IOS_RELAY.write_text(ios)
 
+
 # Provision Call Companion once the user explicitly completes Wireless debugging pairing.
 pairing = PAIRING.read_text()
 pairing = once(
@@ -265,7 +277,9 @@ pairing = once(
 )
 PAIRING.write_text(pairing)
 
-ACCESS.write_text("""package app.ezcall.android
+
+# Add the Call Companion eligibility and shell provisioner.
+(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionAccess.kt").write_text("""package app.ezcall.android
 
 import android.Manifest
 import android.content.Context
@@ -287,7 +301,7 @@ internal object CallCompanionAccess {
 }
 """)
 
-# Shell-only AppOp and Telecom companion allowlist. MANAGE_ONGOING_CALLS is NOT a manifest permission.
+# MANAGE_ONGOING_CALLS is a shell AppOp only, not a manifest permission.
 (ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").write_text("""package app.ezcall.android
 
 import android.content.Context
@@ -317,24 +331,32 @@ build = once(build, 'applicationId = "app.ezcall.android"', 'applicationId = "co
 build = once(build, 'versionCode = 62', 'versionCode = 21', "Android version code")
 build = once(build, 'versionName = "0.1.60"', 'versionName = "0.1.21"', "Android version name")
 APP_BUILD.write_text(build)
-manifest = once(MANIFEST.read_text(), 'android:label="@string/s_sender_name"',
-                'android:label="SIMBridge"', "Android launcher label")
+manifest = once(
+    MANIFEST.read_text(),
+    'android:label="@string/s_sender_name"',
+    'android:label="SIMBridge"',
+    "Android launcher label",
+)
 MANIFEST.write_text(manifest)
+
 
 # Static policy assertions used by CI after this script has run.
 manifest = MANIFEST.read_text()
 main = MAIN.read_text()
 incall = INCALL.read_text()
+relay = RELAY.read_text()
+ios = IOS_RELAY.read_text()
 assert "android.permission.CALL_COMPANION_APP" in manifest
 assert "android.permission.MANAGE_ONGOING_CALLS" not in manifest
 assert "android.intent.action.DIAL" not in manifest and "SenderDialerActivity" not in manifest
 assert "IN_CALL_SERVICE_UI" not in manifest
 assert "ROLE_DIALER" not in main and "requestPhoneRole" not in main
+assert "SenderDialerActivity" not in main
 assert "ROLE_DIALER" not in incall and "SenderDialerActivity" not in incall
 assert "CallCompanionAccess.isEnabled(context)" in incall
-relay = RELAY.read_text()
-ios = IOS_RELAY.read_text()
 assert "LanAudio.listen" not in relay and "lanPcm = false" in relay and "SenderDialerActivity" not in relay
 assert "let lanPCM = false" in ios and "lanAudio = LanAudio(" not in ios
-assert "MANAGE_ONGOING_CALLS allow" in (ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").read_text()
+assert "MANAGE_ONGOING_CALLS allow" in (
+    ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt"
+).read_text()
 print("SIMBridge EZcall policy overlay applied and verified")
