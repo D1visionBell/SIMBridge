@@ -236,7 +236,30 @@ swift = swift.replace(
 )
 if "TestFlight" in swift or "RequiredUpdateView" in swift or "PasscodeAutoFillPermission" in swift:
     raise SystemExit("iOS app still exposes TestFlight or unavailable AutoFill UI")
+# Replace remaining user-visible EasyCall/EZcall labels without changing
+# persistent preference keys or Swift symbol names.
+for old, new in (
+    ('Link your Android to ezcall, then try again.', 'Link your Android to SIMBridge, then try again.'),
+    ('Open ezcall on your Android and tap **Start pairing**.', 'Open SIMBridge on your Android and tap **Start pairing**.'),
+    ('ezcall can notify you when your Android gets a call or SMS.', 'SIMBridge can notify you when your Android gets a call or SMS.'),
+    ('Allow Live Activities for EasyCall in iPhone Settings and try again.', 'Allow Live Activities for SIMBridge in iPhone Settings and try again.'),
+    ('Update ezcall on Android to enable automatic checks for missed messages and contact changes.', 'Update SIMBridge on Android to enable automatic checks for missed messages and contact changes.'),
+    ('Import Contacts to EasyCall', 'Import Contacts to SIMBridge'),
+    ('Install the latest beta to keep using EasyCall.', 'Install the latest SIMBridge build to keep using the app.'),
+    ('Turn on Automatic Updates under App Information on EasyCall’s TestFlight page.', 'Install the latest SIMBridge build to receive updates.'),
+):
+    swift = swift.replace(old, new)
 APP.write_text(swift)
+
+for relative, replacements in {
+    'ios/ezcall/ScannerSheet.swift': [('Use the code shown by ezcall on Android.', 'Use the code shown by SIMBridge on Android.')],
+    'ios/ezcall/InCallView.swift': [('ezcall Audio', 'SIMBridge Audio')],
+}.items():
+    path = ROOT / relative
+    source = path.read_text()
+    for old, new in replacements:
+        source = source.replace(old, new)
+    path.write_text(source)
 
 # Allow the update-policy parser test to compile on Linux hosts too.
 POLICY = ROOT / "ios/ezcall/IOSUpdatePolicy.swift"
