@@ -111,6 +111,7 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 - EZcall روی Commit ثابت `f7a772f01a055a6c599d4be10a68c88bfef6883c` در `upstream/ezcall` اضافه شد.
 - Tether در `upstream/tether` به‌عنوان مرجع ثانویه حفظ شد.
 - Overlay Android در `patches/ezcall/apply-simbridge-policy.py` اضافه شد: حذف ACTION_DIAL و درخواست ROLE_DIALER، حذف تمام ورودی‌های SenderDialerActivity از Manifest، MainActivity و RelayService notification، تبدیل InCallService به non-UI، تعریف Call Companion، Provisioning با Wireless Debugging بعد از Pairing و شناسهٔ برنامهٔ `com.simbridge.gateway`.
+- Call Companion provisioning اکنون boot_id را ذخیره می‌کند تا در هر boot فقط یک بار AppOp و Telecom allowlist را ثبت کند؛ در شروع اولیهٔ CallAudio با connectPort انتخاب‌شده نیز بررسی می‌شود.
 - Overlay صوتی، مسیر LAN/Wi-Fi را در Android و iOS غیرفعال می‌کند تا رسانه فقط روی BLE باشد.
 - Overlay iOS در `patches/ezcall/apply-simbridge-ios.py` اضافه شد: حذف وابستگی Widget/AutoFill از اپ اصلی و تغییر نام برنامه به SIMBridge برای IPA قابل نصب با Sideloadly.
 - Workflow جدید `.github/workflows/build-ezcall-foundation.yml` برای build/test Android و بررسی Swift و بسته‌بندی APK/IPA ایجاد شد.
@@ -119,6 +120,8 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 
 - تمام anchorهای تغییرات Android و iOS روی سورس ZIP منطبق شدند و تبدیل‌های overlay بدون خطا اجرا شدند؛ یک بررسی مجدد هم نشان داد هیچ مسیر اجرایی به SenderDialerActivity در Manifest/MainActivity/RelayService باقی نمانده است.
 - بررسی‌های policy تأیید کردند ACTION_DIAL، ROLE_DIALER و IN_CALL_SERVICE_UI از مسیر Android حذف می‌شوند.
+- APK واقعی iTell 1.7.52 از Library بازیابی و DEX string/method inspection انجام شد: `grantSelf` شامل WRITE_SECURE_SETTINGS و ACCESS_RESTRICTED_SETTINGS است؛ ADB controller شامل `settings put global adb_enabled 1`، `tcpip:5555` و `service.adb.tcp.port` است. رفتار دقیق و bind scope هنوز نیاز به تست دارد.
+- ShellBinderProvider در SIMBridge هنوز پیاده‌سازی نشده؛ فعلاً audio helper خود EZcall با loopback TCP و HMAC احراز هویت می‌شود.
 - Kotlin فایل‌های جدید CallCompanionAccess و CallCompanionProvisioning با stubهای API کامپایل شدند.
 - `ios/Checks/CallRoutingCheck.swift` موفق شد.
 - بررسی Swift مبتنی بر CryptoKit در این محیط Linux اجرا نشد، چون CryptoKit در Swift Linux در دسترس نیست؛ باید در macOS CI اجرا شود.
@@ -128,6 +131,6 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 ### محدودیت‌های باز
 
 - Call Companion روی Samsung A54 هنوز روی دستگاه اثبات نشده است. فرمان `cmd telecom add-or-remove-call-companion-app` یک مسیر shell/test override است و ممکن است پس از restart سرویس Telecom نیاز به ثبت مجدد داشته باشد.
-- helper صوتی shell در EZcall طبق مستند upstream با restart اندروید متوقف می‌شود؛ روشن‌کردن دوبارهٔ آن بدون Wireless Debugging یا Wi-Fi هنوز حل نشده است.
+- helper صوتی shell در EZcall طبق مستند upstream با restart اندروید متوقف می‌شود؛ روشن‌کردن دوبارهٔ آن بدون Wireless Debugging یا Wi-Fi هنوز حل نشده است. گزینه‌های iTell شامل grant یک‌بارهٔ WRITE_SECURE_SETTINGS و recovery از ADB بررسی می‌شوند، اما هیچ ADB TCP یا re-enable خودکار بدون رضایت صریح فعال نخواهد شد.
 - کیفیت صدای BLE-only هنوز با تماس واقعی روی A54/iPhone و در مقایسه با iTell اندازه‌گیری نشده است.
 - IPA unsigned و APK هنوز از CI دریافت نشده‌اند؛ workflow باید روی runner واقعی سبز شود.
