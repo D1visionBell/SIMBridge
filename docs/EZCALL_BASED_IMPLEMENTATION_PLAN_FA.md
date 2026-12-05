@@ -68,7 +68,8 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 - مقایسهٔ Audio routeهای Samsung با شواهد iTell روی همان گوشی.
 - یک بار Wireless Debugging برای provisioning مجاز است.
 - بررسی جداگانهٔ helper پس از خاموش شدن Wi-Fi، Wireless Debugging، Developer Options، توقف adbd و reboot.
-- اگر روش EZcall پس از reboot به Wireless Debugging دوباره نیاز داشته باشد، از قابلیت‌های Tether یا راهکار Android پشتیبانی‌شده برای حل آن استفاده می‌کنیم؛ ADB TCP روی شبکه به‌صورت خودکار فعال نخواهد شد.
+- بررسی مسیر iTell شامل grant یک‌بارهٔ WRITE_SECURE_SETTINGS، ACCESS_RESTRICTED_SETTINGS، keepAdbOn و recovery پس از reboot؛ این مسیر از DEX strings/method references مشاهده شده، اما رفتار دقیق adbKeep و bind scope پورت TCP هنوز روی A54 اثبات نشده است.
+- قابلیت local ADB TCP از Tether فقط به‌صورت گزینهٔ اختیاری و با هشدار امنیتی بررسی می‌شود؛ به‌صورت پیش‌فرض فعال نخواهد شد.
 
 ### مرحله 4 — iOS
 - استفاده از RelayWire، BLE، CallAudio، CallKit و رابط SwiftUI از EZcall.
