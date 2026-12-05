@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Make the EZcall iOS target suitable for SIMBridge + Apple Personal Team sideloading."""
 from pathlib import Path
+import plistlib
 
 ROOT = Path("upstream/ezcall")
 PROJECT = ROOT / "ios/ezcall.xcodeproj/project.pbxproj"
@@ -27,6 +28,13 @@ project = once(
 if "Embed App Extensions" in project:
     raise SystemExit("Main app still embeds optional extensions")
 PROJECT.write_text(project)
+
+# Rebrand the static Info.plist; the upstream target does not generate it from build settings.
+INFO = ROOT / "ios/ezcall/Info.plist"
+info = plistlib.loads(INFO.read_bytes())
+info["CFBundleDisplayName"] = "SIMBridge"
+info["CFBundleName"] = "SIMBridge"
+INFO.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML, sort_keys=False))
 
 # The Sideloadly build deliberately has no App Groups, Siri, default-calling,
 # messaging-app or credential-provider entitlement. Core BLE, SMS relay and
