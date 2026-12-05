@@ -176,7 +176,7 @@ swift = swift.replace(
 swift = swift.replace("    @Binding var phoneToolDestination: PhoneToolDestination?\n", "")
 swift = sub_once(
     swift,
-    r'(?ms)^                if relay\.isPaired \{\n                    NavigationLink \{\n                        PhoneToolsView\(relay: relay\).*?^\s*\}\n',
+    r'(?ms)^                if relay\.isPaired \{\n                    NavigationLink \{\n                        PhoneToolsView\(relay: relay\).*?^                \}\n',
     "",
     "remove Phone Tools settings link",
 )
@@ -196,7 +196,7 @@ swift = swift.replace(
 # The main app has no credential-provider extension in the Personal Team build.
 swift = sub_once(
     swift,
-    r'^            if #available\(iOS 18\.0, \*\) \{\n                Section \{\n                    PasscodeAutoFillPermission\(relay: relay\).*?^\s*\}\n',
+    r'^            if #available\(iOS 18\.0, \*\) \{\n                Section \{\n                    PasscodeAutoFillPermission\(relay: relay\).*?^            \}\n',
     "",
     "remove AutoFill extension settings row",
 )
