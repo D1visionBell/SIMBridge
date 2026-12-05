@@ -539,10 +539,8 @@ RELAY_ADB = once(
             handler.removeCallbacks(keepAdbOn)
             handler.post(keepAdbOn)
         }
-        if (LocalAdb.hasKey()) {
-            handler.removeCallbacks(companionRefresh)
-            handler.post(companionRefresh)
-        }
+        handler.removeCallbacks(companionRefresh)
+        handler.post(companionRefresh)
 ''',
     "start ADB keep-alive monitor",
 )
