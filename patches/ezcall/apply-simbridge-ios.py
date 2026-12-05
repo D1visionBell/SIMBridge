@@ -15,20 +15,16 @@ def once(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old, new, 1)
 
 project = PROJECT.read_text()
-project = once(
-    project,
-    '                AA0000000000000000000080 /* Embed App Extensions */,\n',
-    "",
-    "remove embedded app extensions build phase",
-)
-project = once(
-    project,
-    '            dependencies = (AA0000000000000000000082 /* PBXTargetDependency */, AF110000000000000000000C /* PBXTargetDependency */,);',
-    '            dependencies = ();',
-    "remove widget and autofill target dependencies",
-)
-if "Embed App Extensions" in project:
-    raise SystemExit("Main app still embeds optional extensions")
+# Remove the optional extension embed phase and dependencies from the main app.
+project, n = re.subn(r'(?m)^\s*AA0000000000000000000080 /\* Embed App Extensions \*/,?\s*\n', '', project)
+if n != 1: raise SystemExit('Expected one extension phase reference')
+project, n = re.subn(r'(?ms)^\s*AA0000000000000000000080 /\* Embed App Extensions \*/ = \{.*?^\s*\};\s*\n', '', project)
+if n != 1: raise SystemExit('Expected one extension phase definition')
+project = re.sub(r'(?m)^\s*[A-F0-9]{24} /\* [^*]+\.appex in Embed App Extensions \*/ = \{[^\n]*\};\s*\n', '', project)
+target = re.search(r'(?ms)(AA0000000000000000000040 /\* ezcall \*/ = \{.*?^\s*dependencies = )\([^;]*\);', project)
+if not target: raise SystemExit('Could not locate main iOS target dependency list')
+project = project[:target.start()] + target.group(1) + '();' + project[target.end():]
+if 'Embed App Extensions' in project: raise SystemExit('Main app still embeds optional extensions')
 PROJECT.write_text(project)
 
 # Rebrand the static Info.plist; the upstream target does not generate it from build settings.
