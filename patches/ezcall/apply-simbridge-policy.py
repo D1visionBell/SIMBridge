@@ -508,8 +508,9 @@ RELAY_ADB = once(
     private val companionExecutor = Executors.newSingleThreadExecutor()
     private val keepAdbOn = object : Runnable {
         override fun run() {
-            if (!AdbRecovery.isEnabled(this@RelayService)) return
-            AdbRecovery.ensureEnabled(this@RelayService)
+            if (AdbRecovery.isEnabled(this@RelayService)) {
+                AdbRecovery.ensureEnabled(this@RelayService)
+            }
             handler.postDelayed(this, 15_000L)
         }
     }
@@ -535,10 +536,8 @@ RELAY_ADB = once(
 ''',
     '''    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (stopped) return START_NOT_STICKY
-        if (AdbRecovery.isEnabled(this)) {
-            handler.removeCallbacks(keepAdbOn)
-            handler.post(keepAdbOn)
-        }
+        handler.removeCallbacks(keepAdbOn)
+        handler.post(keepAdbOn)
         handler.removeCallbacks(companionRefresh)
         handler.post(companionRefresh)
 ''',
