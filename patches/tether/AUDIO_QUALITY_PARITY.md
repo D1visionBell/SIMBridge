@@ -40,6 +40,8 @@ The EZcall primary source uses 48 kHz mono Opus with 20 ms frames (960 samples).
 
 SIMBridge disables EZcall's optional LAN/Wi-Fi media route. All call media is intended to travel over its BLE audio characteristics. The 48 kHz/20 ms Opus profile therefore needs to be evaluated against the actual negotiated BLE MTU and packet cadence.
 
+The SIMBridge overlay now selects `MODE_CALL_REDIRECT` first on the tested A54 firmware prefix (`SM-A546E`, `CP2A.260605.016...`) and retains the normal Telecom mode as a one-time fallback if redirect setup fails. This is only a mode-selection change: it does not yet replace EZcall's hidden telephony AudioRecord/AudioTrack APIs with iTell's observed 16 kHz VOICE_DOWNLINK + CALL_ASSISTANT AudioTrack profile. That full iTell-style path remains a separate A/B candidate and must not be considered implemented or quality-matched yet.
+
 The VOICE_DOWNLINK + CALL_ASSISTANT AudioTrack changes described above belong to the separate Tether migration experiment. They are not active in the EZcall mainline overlay. They may be ported only as isolated A/B candidates after the EZcall BLE-only baseline is measured on the A54. The Tether experiment avoids enabling MODE_CALL_REDIRECT by default because prior A54/A73 testing documented downlink regressions. It also does not copy iTell's call-volume or microphone-state side effects.
 
 The current EZcall-based branch has not yet been tested on the A54. This section is a measurement plan, not a claim of audio parity.
