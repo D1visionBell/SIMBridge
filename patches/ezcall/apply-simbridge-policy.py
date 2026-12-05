@@ -306,7 +306,9 @@ call_route = once(
 CALL_ROUTE.write_text(call_route)
 
 # Regression tests lock the A54 route preference and the normal-route fallback.
-(ROOT / "android/app/src/test/java/app/ezcall/android/SimBridgeAudioRouteTest.kt").write_text("""package app.ezcall.android
+route_test = ROOT / "android/app/src/test/java/app/ezcall/android/SimBridgeAudioRouteTest.kt"
+route_test.parent.mkdir(parents=True, exist_ok=True)
+route_test.write_text("""package app.ezcall.android
 
 import org.junit.Assert.*
 import org.junit.Test
