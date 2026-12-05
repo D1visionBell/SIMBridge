@@ -92,11 +92,7 @@ ip = ROOT / "ios/ezcall/Info.plist"
 with ip.open("rb") as f: info = plistlib.load(f)
 info["CFBundleDisplayName"] = "SIMBridge"
 info["CFBundleName"] = "SIMBridge"
-info["NSLocalNetworkUsageDescription"] = "SIMBridge uses Bluetooth to carry call audio and phone data between your devices."
-for item in info.get("CFBundleURLTypes", []):
-    schemes = item.get("CFBundleURLSchemes", [])
-    if "app.xcall.relay.widget" in schemes:
-        item["CFBundleURLSchemes"] = ["simbridge" if x == "app.xcall.relay.widget" else x for x in schemes]
+info.pop("NSLocalNetworkUsageDescription", None)
 with ip.open("wb") as f: plistlib.dump(info, f, sort_keys=False)
 for child in (ROOT / "ios/ezcallWidgets/Info.plist", ROOT / "ios/ezcallAutoFill/Info.plist"):
     if child.exists():
