@@ -104,6 +104,10 @@ Exact Android failure:
 
 Workflow link: https://github.com/D1visionBell/SIMBridge/actions/runs/47402107776
 
+### Follow-up after the CI defect fix
+
+The missing-string-resource defect was fixed in commit `53679efd70236ff0f2a31c653521cd2eb01d4ac8`: the overlay now creates a missing Android string resource instead of silently skipping it. A retry of workflow run `47477626384` still reported all jobs failed immediately, but the GitHub job records contained no steps and the log download endpoint returned no log blob. This retry therefore did not provide evidence that the source build reached compilation. The fix is committed, but it remains unverified by a successful CI run; do not treat the APK/IPA as current release artifacts.
+
 ## 7. Review of user-supplied EZcall source archive
 
 Archive: `EZcall-main.zip`; 719 entries. The supplied archive was inspected; this is a source review, not a claim that the project was built or run on the user's devices.
