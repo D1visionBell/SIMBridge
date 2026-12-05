@@ -114,126 +114,9 @@ main = once(
 )
 if any(token in main for token in ("ROLE_DIALER", "requestPhoneRole", "SenderDialerActivity", "ACTION_DIAL")):
     raise SystemExit("MainActivity still contains a default-dialer request or replacement call UI")
-main = once(
-    main,
-    '''            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) rows.add(settingsRow(R.drawable.ic_bluetooth,
-                getString(R.string.s_ui_wireless_method),
-                getString(if (display.paired) R.string.s_wireless_paired else R.string.s_ui_wireless_method_detail),
-                enabled = !display.busy) {
-                if (display.canStart) setupAudio() else showWirelessInstructions()
-            })
-''',
-    '''            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) rows.add(settingsRow(R.drawable.ic_bluetooth,
-                getString(R.string.s_ui_wireless_method),
-                getString(if (display.paired) R.string.s_wireless_paired else R.string.s_ui_wireless_method_detail),
-                enabled = !display.busy) {
-                if (display.canStart) setupAudio() else showWirelessInstructions()
-            })
-            if (display.paired || AdbRecovery.isEnabled(this)) {
-                var recoveryRow: SettingsRow? = null
-                val row = settingsRow(R.drawable.ic_bluetooth, getString(R.string.s_adb_recovery_name),
-                    getString(if (AdbRecovery.isEnabled(this)) {
-                        if (AdbRecovery.isExposed(this)) R.string.s_adb_recovery_exposed
-                        else R.string.s_adb_recovery_enabled
-                    } else R.string.s_adb_recovery_detail), enabled = !display.busy) {
-                    recoveryRow?.let { showAdbRecoveryDialog(it) }
-                }
-                recoveryRow = row
-                rows.add(row)
-            }
-''',
-    "opt-in ADB recovery settings row",
-)
-main = once(
-    main,
-    "    private fun setupAudio(connectPort: Int? = null, method: CallAudio.Setup.Method = CallAudio.Setup.Method.WIRELESS) {",
-    '''    private fun showAdbRecoveryDialog(row: SettingsRow) {
-        val enabled = AdbRecovery.isEnabled(this)
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(if (enabled) R.string.s_adb_recovery_disable_title else R.string.s_adb_recovery_enable_title))
-            .setMessage(getString(if (enabled) R.string.s_adb_recovery_disable_detail else R.string.s_adb_recovery_warning))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(getString(if (enabled) R.string.s_adb_recovery_disable else R.string.s_adb_recovery_enable)) { _, _ ->
-                val progress = androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setMessage(R.string.s_adb_recovery_working)
-                    .create()
-                progress.setCancelable(false)
-                progress.show()
-                Thread {
-                    val result = runCatching {
-                        if (enabled) {
-                            AdbRecovery.disable(this@MainActivity)
-                            false
-                        } else AdbRecovery.enable(this@MainActivity)
-                    }
-                    runOnUiThread {
-                        progress.dismiss()
-                        row.detail.text = getString(
-                            if (AdbRecovery.isEnabled(this)) {
-                                if (AdbRecovery.isExposed(this)) R.string.s_adb_recovery_exposed
-                                else R.string.s_adb_recovery_enabled
-                            } else R.string.s_adb_recovery_detail
-                        )
-                        val messageRes = if (enabled) R.string.s_adb_recovery_disabled
-                            else if (result.getOrNull() == true) R.string.s_adb_recovery_exposed
-                            else R.string.s_adb_recovery_enabled_toast
-                        val messageText = if (result.isSuccess) getString(messageRes)
-                            else result.exceptionOrNull()?.message ?: getString(R.string.s_adb_recovery_failed)
-                        android.widget.Toast.makeText(this, messageText, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }.start()
-            }
-            .show()
-    }
-
-    private fun setupAudio(connectPort: Int? = null, method: CallAudio.Setup.Method = CallAudio.Setup.Method.WIRELESS) {''',
-    "ADB recovery confirmation dialog",
-)
 MAIN.write_text(main)
 
-
-# Localize the opt-in ADB recovery control.
-adb_strings = {
-    ROOT / "android/app/src/main/res/values/sender_localized.xml": """    <string name="s_adb_recovery_name">Keep ADB available after setup</string>
-    <string name="s_adb_recovery_detail">Optional recovery after one-time Wireless Debugging setup. May keep ADB TCP on port 5555 active.</string>
-    <string name="s_adb_recovery_enabled">Enabled — ADB recovery on port 5555</string>
-    <string name="s_adb_recovery_warning">SIMBridge will grant WRITE_SECURE_SETTINGS and try to keep Android ADB available so the shell helper can reconnect without Wi-Fi or Wireless Debugging. Device support is not guaranteed. It uses TCP port 5555, which may be reachable from other devices on your network. Enable only on trusted networks.</string>
-    <string name="s_adb_recovery_enable_title">Enable ADB recovery?</string>
-    <string name="s_adb_recovery_disable_title">Disable ADB recovery?</string>
-    <string name="s_adb_recovery_enable">Enable</string>
-    <string name="s_adb_recovery_disable">Disable</string>
-    <string name="s_adb_recovery_working">Configuring ADB recovery…</string>
-    <string name="s_adb_recovery_disabled">ADB keep-alive disabled. If the previous ADB state was not restored, turn it off manually in Developer options.</string>
-    <string name="s_adb_recovery_enabled_toast">ADB recovery enabled on local port 5555.</string>
-    <string name="s_adb_recovery_exposed">ADB recovery enabled, but port 5555 listens on all interfaces. Use only trusted networks.</string>
-    <string name="s_adb_recovery_failed">ADB recovery could not be enabled.</string>
-    <string name="s_adb_recovery_disable_detail">Stops SIMBridge from re-enabling ADB and attempts to restore the original Developer options and ADB settings. The WRITE_SECURE_SETTINGS grant or restricted-settings app-op may remain if shell cleanup cannot complete.</string>
-""",
-    ROOT / "android/app/src/main/res/values-fa/sender_localized.xml": """    <string name="s_adb_recovery_name">حفظ دسترسی ADB پس از راه‌اندازی</string>
-    <string name="s_adb_recovery_detail">اختیاری؛ پس از جفت‌سازی یک‌باره با Wireless Debugging، برای اتصال مجدد دستیار صوتی استفاده می‌شود.</string>
-    <string name="s_adb_recovery_enabled">فعال — بازیابی ADB از درگاه ۵۵۵۵</string>
-    <string name="s_adb_recovery_warning">SIMBridge مجوز WRITE_SECURE_SETTINGS می‌گیرد و تلاش می‌کند ADB را فعال نگه دارد تا دستیار صوتی بدون Wi-Fi یا Wireless Debugging دوباره وصل شود؛ پشتیبانی دستگاه تضمین‌شده نیست. درگاه TCP شمارهٔ ۵۵۵۵ ممکن است از دستگاه‌های دیگر شبکه قابل دسترسی باشد. فقط در شبکهٔ مورد اعتماد فعال کن.</string>
-    <string name="s_adb_recovery_enable_title">بازیابی ADB فعال شود؟</string>
-    <string name="s_adb_recovery_disable_title">بازیابی ADB غیرفعال شود؟</string>
-    <string name="s_adb_recovery_enable">فعال‌سازی</string>
-    <string name="s_adb_recovery_disable">غیرفعال‌سازی</string>
-    <string name="s_adb_recovery_working">در حال تنظیم بازیابی ADB…</string>
-    <string name="s_adb_recovery_disabled">حفظ ADB غیرفعال شد. اگر وضعیت قبلی ADB بازنگشت، آن را دستی از تنظیمات توسعه‌دهنده خاموش کن.</string>
-    <string name="s_adb_recovery_enabled_toast">بازیابی ADB از درگاه محلی ۵۵۵۵ فعال شد.</string>
-    <string name="s_adb_recovery_exposed">بازیابی ADB فعال شد، اما درگاه ۵۵۵۵ روی همهٔ رابط‌های شبکه گوش می‌دهد. فقط در شبکهٔ مورد اعتماد استفاده کن.</string>
-    <string name="s_adb_recovery_failed">فعال‌سازی بازیابی ADB ناموفق بود.</string>
-    <string name="s_adb_recovery_disable_detail">از فعال‌سازی دوبارهٔ ADB توسط SIMBridge جلوگیری می‌کند و تلاش می‌کند تنظیمات قبلی را بازگرداند. مجوز WRITE_SECURE_SETTINGS یا app-op دسترسی محدود ممکن است در صورت کامل‌نشدن پاک‌سازی shell باقی بماند.</string>
-""",
-}
-for resource, entries in adb_strings.items():
-    xml = resource.read_text()
-    # These ADB recovery labels are intentionally English fallback strings;
-    # suppress MissingTranslation lint until localized copies are provided.
-    if resource.parent.name == "values":
-        entries = re.sub(r'<string name="(s_adb_recovery_[^"]+)"', r'<string name="\1" translatable="false"', entries)
-    if "s_adb_recovery_name" not in xml:
-        xml = xml.replace("</resources>", entries + "</resources>")
-    resource.write_text(xml)
+MAIN.write_text(main)
 
 
 # Keep the InCallService as a non-UI companion. Never launch a replacement call screen.
@@ -403,174 +286,6 @@ pairing = once(
 PAIRING.write_text(pairing)
 
 
-
-# Optional iTell-style ADB recovery: classic localhost port first, Wireless-debugging TLS fallback.
-LOCAL_ADB = ROOT / "android/app/src/main/java/app/ezcall/android/LocalAdb.kt"
-local_adb = LOCAL_ADB.read_text()
-local_adb = once(
-    local_adb,
-    '''        require(connectPort == null || connectPort in 1024..65535)
-''',
-    '''        require(connectPort == null || connectPort in 1024..65535)
-        if (AdbRecovery.isEnabled(context)) {
-            val legacy = runCatching { verifiedLegacyConnection(context, 5555) }.getOrNull()
-            if (legacy != null) return legacy.use { exec(it, command) }
-        }
-''',
-    "prefer verified local ADB when recovery is enabled",
-)
-legacy_methods = '''    fun shellLegacy(context: Context, command: String, port: Int = 5555): String =
-        verifiedLegacyConnection(context, port).use { exec(it, command) }
-
-    fun enableTcpip(context: Context, port: Int = 5555, connectPort: Int? = null): String {
-        val adb = verifiedAnyConnection(context, connectPort)
-        return try {
-            execHost(adb, "tcpip:$port")
-        } finally {
-            adb.close()
-        }
-    }
-
-    private fun verifiedAnyConnection(context: Context, connectPort: Int?): Connection {
-        require(connectPort == null || connectPort in 1024..65535)
-        val preferences = context.getSharedPreferences("wireless_debugging", Context.MODE_PRIVATE)
-        val remembered = preferences.getInt(LAST_PORT, 0).takeIf { it in 1024..65535 }
-        if (connectPort == null && remembered != null) {
-            val previous = runCatching { verifiedConnection(context, remembered) }.getOrNull()
-            if (previous != null) return previous
-            preferences.edit().remove(LAST_PORT).apply()
-        }
-        val port = connectPort ?: findPort(context, TLS_CONNECT, 5_000) ?: throw PortNotFound()
-        return verifiedConnection(context, port).also {
-            preferences.edit().putInt(LAST_PORT, port).apply()
-        }
-    }
-
-    private fun verifiedLegacyConnection(context: Context, port: Int): Connection {
-        val adb = Connection(key())
-        try {
-            adb.setApi(Build.VERSION.SDK_INT)
-            adb.setTimeout(4, TimeUnit.SECONDS)
-            if (!adb.connect("127.0.0.1", port)) throw IOException("Local ADB port $port refused the connection")
-            val nonce = AdbIdentity.newNonce()
-            exec(adb, AdbIdentity.command(
-                context.packageName + AdbIdentity.AUTHORITY_SUFFIX,
-                Process.myUid() / 100_000,
-                nonce,
-            ))
-            if (!AdbIdentity.consume(nonce)) throw AdbIdentity.Unverified()
-            return adb
-        } catch (error: Exception) {
-            runCatching { adb.close() }
-            throw error
-        }
-    }
-
-'''
-local_adb = once(
-    local_adb,
-    "    private fun verifiedConnection(context: Context, port: Int): Connection {",
-    legacy_methods + "    private fun verifiedConnection(context: Context, port: Int): Connection {",
-    "legacy ADB connection and host tcpip command",
-)
-exec_anchor = '''    private fun exec(adb: AbsAdbConnectionManager, command: String): String {
-'''
-exec_host = '''    private fun execHost(adb: AbsAdbConnectionManager, command: String): String {
-        adb.openStream(command).use { stream ->
-            val input = stream.openInputStream()
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(1_024)
-            try {
-                while (output.size() < 16_384) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    output.write(buffer, 0, count)
-                }
-            } catch (error: IOException) {
-                if (!stream.isClosed) throw error
-            }
-            return output.toString(Charsets.UTF_8.name())
-        }
-    }
-
-'''
-local_adb = once(local_adb, exec_anchor, exec_host + exec_anchor, "ADB host command stream")
-LOCAL_ADB.write_text(local_adb)
-
-RECOVERY = ROOT / "android/app/src/main/java/app/ezcall/android/AdbRecovery.kt"
-RECOVERY_SOURCE = PATCHES / "AdbRecovery.kt"
-RECOVERY.write_text(RECOVERY_SOURCE.read_text())
-
-
-# Keep the opt-in ADB recovery permission alive while the foreground relay is running.
-RELAY_ADB = RELAY.read_text()
-RELAY_ADB = once(
-    RELAY_ADB,
-    '    private val handler = Handler(Looper.getMainLooper())\n',
-    '''    private val handler = Handler(Looper.getMainLooper())
-    private val companionExecutor = Executors.newSingleThreadExecutor()
-    private val keepAdbOn = object : Runnable {
-        override fun run() {
-            if (AdbRecovery.isEnabled(this@RelayService)) {
-                AdbRecovery.ensureEnabled(this@RelayService)
-            }
-            handler.postDelayed(this, 15_000L)
-        }
-    }
-    private val companionRefresh = object : Runnable {
-        override fun run() {
-            if (LocalAdb.hasKey() &&
-                (AdbRecovery.isEnabled(this@RelayService) || LocalAdb.hasVerifiedSetup(this@RelayService))) {
-                companionExecutor.execute {
-                    runCatching { CallCompanionProvisioning.provision(this@RelayService) }
-                        .onFailure { Log.i("SimBridgeCompanion", "Telecom allowlist refresh deferred: ${it.message}") }
-                }
-            }
-            handler.postDelayed(this, 60_000L)
-        }
-    }
-''',
-    "ADB keep-alive runnable",
-)
-RELAY_ADB = once(
-    RELAY_ADB,
-    '''    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (stopped) return START_NOT_STICKY
-''',
-    '''    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (stopped) return START_NOT_STICKY
-        handler.removeCallbacks(keepAdbOn)
-        handler.post(keepAdbOn)
-        handler.removeCallbacks(companionRefresh)
-        handler.post(companionRefresh)
-''',
-    "start ADB keep-alive monitor",
-)
-RELAY_ADB = once(
-    RELAY_ADB,
-    '''    override fun onDestroy() {
-        if (instance === this) instance = null
-''',
-    '''    override fun onDestroy() {
-        handler.removeCallbacks(keepAdbOn)
-        handler.removeCallbacks(companionRefresh)
-        companionExecutor.shutdownNow()
-        if (instance === this) instance = null
-''',
-    "stop ADB keep-alive monitor",
-)
-RELAY_ADB = once(
-    RELAY_ADB,
-    '''        try {
-            context.startForegroundService(Intent(context, RelayService::class.java))
-''',
-    '''        try {
-            AdbRecovery.onBoot(context)
-            context.startForegroundService(Intent(context, RelayService::class.java))
-''',
-    "restore ADB after boot",
-)
-RELAY.write_text(RELAY_ADB)
 
 # The earlier policy block already disables LAN media and verifies BLE-only routing.
 
@@ -792,8 +507,8 @@ APP_BUILD = ROOT / "android/app/build.gradle.kts"
 build = APP_BUILD.read_text()
 build = once(build, 'applicationId = "app.ezcall.android"', 'applicationId = "com.simbridge.gateway"',
              "Android application ID")
-build = once(build, 'versionCode = 62', 'versionCode = 21', "Android version code")
-build = once(build, 'versionName = "0.1.60"', 'versionName = "0.1.21"', "Android version name")
+build = once(build, 'versionCode = 62', 'versionCode = 22', "Android version code")
+build = once(build, 'versionName = "0.1.60"', 'versionName = "0.1.22"', "Android version name")
 APP_BUILD.write_text(build)
 manifest = once(
     MANIFEST.read_text(),
@@ -801,34 +516,32 @@ manifest = once(
     'android:label="SIMBridge"',
     "Android launcher label",
 )
-launcher = ROOT / "android/app/src/main/res/mipmap-anydpi/ic_sender_launcher.xml"
-launcher.write_text("""<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@android:color/white" />
-    <foreground android:drawable="@drawable/simbridge_launcher_foreground" />
-    <monochrome android:drawable="@drawable/simbridge_launcher_foreground" />
-</adaptive-icon>
-""")
-(ROOT / "android/app/src/main/res/drawable/simbridge_launcher_foreground.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0B1F33" android:pathData="M0,0h108v108H0z" />
-    <path android:fillColor="#42D6C3" android:pathData="M25,25h5v49h-5z M78,25h5v49h-5z M27,28 C39,48 69,48 81,28 L81,33 C68,54 40,54 27,33z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M13,72h82v5h-82z M39,47h3v25h-3z M53,52h3v20h-3z M67,47h3v25h-3z M19,82h70v4h-70z" />
-</vector>
-""")
 MANIFEST.write_text(manifest)
+
+# Preserve the original EZcall launcher artwork; only enlarge its existing mark
+# slightly so it remains fully visible and legible inside Android's adaptive mask.
+for icon_path in (
+    ROOT / "android/app/src/main/res/drawable/ic_sender_icon_mark.xml",
+    ROOT / "android/shared/src/main/res/drawable/ezcall_icon_mark.xml",
+):
+    icon = icon_path.read_text()
+    icon = once(
+        icon,
+        '    <group android:translateX="32" android:translateY="32">',
+        '    <group android:pivotX="128" android:pivotY="128" android:scaleX="1.30" android:scaleY="1.30">\\n'
+        '        <group android:translateX="32" android:translateY="32">',
+        f"scale original Android launcher mark: {icon_path.name}",
+    )
+    icon = once(icon, '    </group>\\n</vector>', '        </group>\\n    </group>\\n</vector>',
+                f"close scaled original Android launcher mark: {icon_path.name}")
+    icon_path.write_text(icon)
 
 # Replace user-facing EZcall branding while retaining the original QR brand tile,
 # which is part of the pairing-code encoding and must not be modified.
 main = MAIN.read_text()
-main = main.replace('addView(artwork(if (welcome) R.drawable.sender_welcome_brand else R.drawable.sender_header_brand),',
-                    'addView(artwork(R.drawable.simbridge_launcher_foreground),')
 main = main.replace('ezcall audio report', 'SIMBridge audio report')
 main = main.replace('ezcall Sender $version audio report', 'SIMBridge Sender $version audio report')
 MAIN.write_text(main)
-support_layout = ROOT / 'android/app/src/main/res/layout/sender_support.xml'
-if support_layout.exists():
-    layout_text = support_layout.read_text().replace('@drawable/sender_header_brand', '@drawable/simbridge_launcher_foreground')
-    support_layout.write_text(layout_text)
 support_source = ROOT / 'android/shared/src/main/java/app/ezcall/android/Support.kt'
 if support_source.exists():
     support_text = support_source.read_text().replace('https://github.com/ehsatn/EZcall/issues', 'https://github.com/D1visionBell/SIMBridge/issues').replace('https://github.com/ehsatn/EZcall', 'https://github.com/D1visionBell/SIMBridge')
