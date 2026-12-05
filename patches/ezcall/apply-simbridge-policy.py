@@ -208,7 +208,7 @@ adb_strings = {
     <string name="s_adb_recovery_enabled_toast">ADB recovery enabled on local port 5555.</string>
     <string name="s_adb_recovery_exposed">ADB recovery enabled, but port 5555 listens on all interfaces. Use only trusted networks.</string>
     <string name="s_adb_recovery_failed">ADB recovery could not be enabled.</string>
-    <string name="s_adb_recovery_disable_detail">Stops SIMBridge from re-enabling ADB and attempts to restore the original Developer options and ADB settings. The WRITE_SECURE_SETTINGS grant may remain until SIMBridge is uninstalled.</string>
+    <string name="s_adb_recovery_disable_detail">Stops SIMBridge from re-enabling ADB and attempts to restore the original Developer options and ADB settings. The WRITE_SECURE_SETTINGS grant or restricted-settings app-op may remain if shell cleanup cannot complete.</string>
 """,
     ROOT / "android/app/src/main/res/values-fa/sender_localized.xml": """    <string name="s_adb_recovery_name">حفظ دسترسی ADB پس از راه‌اندازی</string>
     <string name="s_adb_recovery_detail">اختیاری؛ پس از جفت‌سازی یک‌باره با Wireless Debugging، برای اتصال مجدد دستیار صوتی استفاده می‌شود.</string>
@@ -223,7 +223,7 @@ adb_strings = {
     <string name="s_adb_recovery_enabled_toast">بازیابی ADB از درگاه محلی ۵۵۵۵ فعال شد.</string>
     <string name="s_adb_recovery_exposed">بازیابی ADB فعال شد، اما درگاه ۵۵۵۵ روی همهٔ رابط‌های شبکه گوش می‌دهد. فقط در شبکهٔ مورد اعتماد استفاده کن.</string>
     <string name="s_adb_recovery_failed">فعال‌سازی بازیابی ADB ناموفق بود.</string>
-    <string name="s_adb_recovery_disable_detail">از فعال‌سازی دوبارهٔ ADB توسط SIMBridge جلوگیری می‌کند و تلاش می‌کند تنظیمات قبلی را بازگرداند. مجوز WRITE_SECURE_SETTINGS ممکن است تا حذف SIMBridge باقی بماند.</string>
+    <string name="s_adb_recovery_disable_detail">از فعال‌سازی دوبارهٔ ADB توسط SIMBridge جلوگیری می‌کند و تلاش می‌کند تنظیمات قبلی را بازگرداند. مجوز WRITE_SECURE_SETTINGS یا app-op دسترسی محدود ممکن است در صورت کامل‌نشدن پاک‌سازی shell باقی بماند.</string>
 """,
 }
 for resource, entries in adb_strings.items():
