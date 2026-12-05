@@ -573,14 +573,13 @@ RELAY.write_text(RELAY_ADB)
 RELAY_BLE = RELAY.read_text()
 lan_marker = "lanPcmNegotiated = lanPcm && lanAudio != null"
 lan_end = RELAY_BLE.find(lan_marker)
+if lan_end < 0: raise SystemExit("disable Android LAN audio listener: marker not found")
 lan_start = RELAY_BLE.rfind("closeLanAudio()", 0, lan_end)
+if lan_start < 0: raise SystemExit("disable Android LAN audio listener: close marker not found")
 lan_line_start = RELAY_BLE.rfind("\n", 0, lan_start) + 1
 lan_line_end = RELAY_BLE.find("\n", lan_end)
 if lan_line_end < 0: lan_line_end = len(RELAY_BLE)
-RELAY_BLE = RELAY_BLE[:lan_line_start] + "                    closeLanAudio()\n                    lanPcmNegotiated = false" + RELAY_BLE[lan_line_end:]
-RELAY_BLE = RELAY_BLE[:lan_start] + "closeLanAudio()\\n                    lanPcmNegotiated = false" + RELAY_BLE[lan_line_end:]
-lan_removed = 1
-if lan_removed != 1: raise SystemExit("disable Android LAN audio listener failed")    raise SystemExit(f"disable Android LAN audio listener: expected one block, found {lan_removed}")
+RELAY_BLE = RELAY_BLE[:lan_line_start] + "                    closeLanAudio()\n                    lanPcmNegotiated = false\n" + RELAY_BLE[lan_line_end + 1:]
 RELAY_BLE = once(
     RELAY_BLE,
     '''                        .apply { if (lanPcmNegotiated) put(LanPcm.CAPABILITY, true) }
