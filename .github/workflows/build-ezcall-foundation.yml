@@ -81,6 +81,16 @@ jobs:
       - name: Apply SIMBridge iOS policy overlay
         run: python3 patches/ezcall/apply-simbridge-ios.py
 
+      - name: Validate iOS call routing
+        working-directory: upstream/ezcall
+        run: swift ios/Checks/CallRoutingCheck.swift
+
+      - name: Validate iOS update-policy parser
+        working-directory: upstream/ezcall
+        run: |
+          xcrun swiftc -parse-as-library ios/ezcall/IOSUpdatePolicy.swift ios/Checks/UpdatePolicyCheck.swift -o "$RUNNER_TEMP/update-policy-check"
+          "$RUNNER_TEMP/update-policy-check"
+
       - name: Verify Swift relay protocol
         run: |
           xcrun --sdk macosx swiftc upstream/ezcall/ios/ezcall/RelayWire.swift \
