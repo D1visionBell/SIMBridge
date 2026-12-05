@@ -104,40 +104,8 @@ info["CFBundleName"] = "SIMBridge"
 info.pop("CFBundleURLTypes", None)  # No widget deep link or default-messaging URL scheme in the Personal Team build.
 info.pop("NSLocalNetworkUsageDescription", None)  # Call media is BLE-only.
 INFO.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML, sort_keys=False))
-import struct
-import zlib
+# Keep the original EZcall AppIcon asset unchanged; branding must not replace artwork.
 
-def write_simbridge_icon(path: Path, size: int = 1024) -> None:
-    navy = (11, 31, 51, 255)
-    teal = (66, 214, 195, 255)
-    white = (246, 250, 252, 255)
-    rows = bytearray()
-    def distance(px, py, x1, y1, x2, y2):
-        dx, dy = x2 - x1, y2 - y1
-        t = max(0.0, min(1.0, ((px-x1)*dx + (py-y1)*dy) / (dx*dx + dy*dy or 1)))
-        return ((px-(x1+t*dx))**2 + (py-(y1+t*dy))**2) ** 0.5
-    for y in range(size):
-        rows.append(0)
-        for x in range(size):
-            color = navy
-            if distance(x, y, 250, 390, 512, 265) < 18 or distance(x, y, 512, 265, 774, 390) < 18:
-                color = teal
-            if (abs(x-250) < 23 or abs(x-774) < 23) and 250 <= y <= 730:
-                color = teal
-            if 700 <= y <= 742 and 140 <= x <= 884:
-                color = white
-            if any(abs(x-hx) < 9 and (265 + int(125 * abs(hx-512) / 262)) <= y <= 700 for hx in (330, 420, 512, 604, 694)):
-                color = white
-            rows.extend(color)
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
-    png = b"\x89PNG\r\n\x1a\n"
-    png += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(bytes(rows), 9))
-    png += chunk(b"IEND", b"")
-    path.write_bytes(png)
-
-write_simbridge_icon(ROOT / "ios/ezcall/Assets.xcassets/EzcallAppIcon.appiconset/AppIcon.png")
 strings_path = ROOT / "ios/ezcall/Localizable.xcstrings"
 if strings_path.exists():
     strings = strings_path.read_text()
