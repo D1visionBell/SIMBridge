@@ -36,7 +36,7 @@ This is a custom iTell implementation, not Shizuku. The SIMBridge implementation
 
 The prior static report identified the strings/method names keepAdbOn and adbKeep(), and a background path that appears to monitor adb_enabled and attempt to re-enable ADB. It also reported boot/package-replacement receivers and UI strings describing one-time Wireless Debugging setup and turning debugging off after setup.
 
-The exact adbKeep() behavior is not established by the available report. The transport used after reboot is also unverified: the report does not prove that Wireless Debugging is automatically re-enabled, that TCP port 5555 is actually opened, or which interfaces it would bind to. No live A54 reboot test was recorded. Treat all post-reboot recovery behavior as a hypothesis; SIMBridge must not enable ADB TCP or silently re-enable debugging without explicit user consent.
+The exact adbKeep() behavior is not established by the available report. The saved A54 log also contains an adbd shell,v2 service request at 18:06:37.131, so ADB was active during that capture; it does not demonstrate that Wireless Debugging was off. The transport used after reboot is unverified: the report does not prove that Wireless Debugging is automatically re-enabled, that TCP port 5555 is actually opened, or which interfaces it would bind to. No live A54 reboot test was recorded. Treat all post-reboot recovery behavior as a hypothesis; SIMBridge must not enable ADB TCP or silently re-enable debugging without explicit user consent.
 
 ## 5. Audio stack
 
