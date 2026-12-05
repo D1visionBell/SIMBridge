@@ -838,6 +838,18 @@ for resource in (ROOT / 'android/app/src/main/res').glob('values*/sender_localiz
     resource_text = resource.read_text()
     resource_text = re.sub(r'>([^<]*)<', lambda m: '>' + m.group(1).replace('ezcall', 'SIMBridge').replace('EasyCall', 'SIMBridge').replace('EZcall', 'SIMBridge') + '<', resource_text)
     resource.write_text(resource_text)
+for resource in (ROOT / 'android/shared/src/main/res').glob('values*/ezcall_localized.xml'):
+    resource_text = resource.read_text()
+    resource_text = re.sub(r'>([^<]*)<', lambda m: '>' + m.group(1).replace('ezcall', 'SIMBridge').replace('EZcall', 'SIMBridge').replace('ایزی‌کال', 'SIMBridge') + '<', resource_text)
+    resource.write_text(resource_text)
+notification_icon = ROOT / 'android/app/src/main/res/drawable/ic_simbridge_notification.xml'
+notification_icon.write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M2,17h20v2H2z M5,17V7h2v10z M17,17V7h2v10z M4,8 C8,14 16,14 20,8v2 C16,17 8,17 4,10z M9,12h1v5H9z M14,12h1v5h-1z" />
+</vector>''')
+for relative in ('android/app/src/main/java/app/ezcall/android/RelayService.kt', 'android/app/src/main/java/app/ezcall/android/WirelessPairing.kt'):
+    source_path = ROOT / relative
+    source = source_path.read_text().replace('R.drawable.ic_ezcall_notification', 'R.drawable.ic_simbridge_notification')
+    source_path.write_text(source)
 
 # Static policy assertions used by CI after this script has run.
 manifest = MANIFEST.read_text()
