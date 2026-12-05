@@ -125,7 +125,7 @@ internal object AdbRecovery {
         val packageName = context.packageName
         val cleanup = (if (originalWrite) "" else
             "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
-            "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default; " +
+            "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS $originalAppOp; " +
             "settings put global development_settings_enabled $originalDev; " +
             "settings put global adb_enabled $originalAdb; " +
             "setprop service.adb.tcp.port $originalTcp"
