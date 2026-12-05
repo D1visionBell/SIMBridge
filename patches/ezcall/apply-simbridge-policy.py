@@ -114,6 +114,76 @@ main = once(
 )
 if any(token in main for token in ("ROLE_DIALER", "requestPhoneRole", "SenderDialerActivity", "ACTION_DIAL")):
     raise SystemExit("MainActivity still contains a default-dialer request or replacement call UI")
+main = once(
+    main,
+    '''            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) rows.add(settingsRow(R.drawable.ic_bluetooth,
+                getString(R.string.s_ui_wireless_method),
+                getString(if (display.paired) R.string.s_wireless_paired else R.string.s_ui_wireless_method_detail),
+                enabled = !display.busy) {
+                if (display.canStart) setupAudio() else showWirelessInstructions()
+            })
+''',
+    '''            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) rows.add(settingsRow(R.drawable.ic_bluetooth,
+                getString(R.string.s_ui_wireless_method),
+                getString(if (display.paired) R.string.s_wireless_paired else R.string.s_ui_wireless_method_detail),
+                enabled = !display.busy) {
+                if (display.canStart) setupAudio() else showWirelessInstructions()
+            })
+            if (display.paired) {
+                lateinit var recoveryRow: SettingsRow
+                recoveryRow = settingsRow(R.drawable.ic_link, getString(R.string.s_adb_recovery_name),
+                    getString(if (AdbRecovery.isEnabled(this)) R.string.s_adb_recovery_enabled
+                        else R.string.s_adb_recovery_detail), enabled = !display.busy) {
+                    showAdbRecoveryDialog(recoveryRow)
+                }
+                rows.add(recoveryRow)
+            }
+''',
+    "opt-in ADB recovery settings row",
+)
+main = once(
+    main,
+    "    private fun setupAudio(connectPort: Int? = null, method: CallAudio.Setup.Method = CallAudio.Setup.Method.WIRELESS) {",
+    '''    private fun showAdbRecoveryDialog(row: SettingsRow) {
+        val enabled = AdbRecovery.isEnabled(this)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(if (enabled) R.string.s_adb_recovery_disable_title else R.string.s_adb_recovery_enable_title))
+            .setMessage(getString(if (enabled) R.string.s_adb_recovery_disable_detail else R.string.s_adb_recovery_warning))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(getString(if (enabled) R.string.s_adb_recovery_disable else R.string.s_adb_recovery_enable)) { _, _ ->
+                val progress = androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setMessage(R.string.s_adb_recovery_working)
+                    .create()
+                progress.setCancelable(false)
+                progress.show()
+                Thread {
+                    val result = runCatching {
+                        if (enabled) {
+                            AdbRecovery.disable(this@MainActivity)
+                            false
+                        } else AdbRecovery.enable(this@MainActivity)
+                    }
+                    runOnUiThread {
+                        progress.dismiss()
+                        row.detail.text = getString(
+                            if (AdbRecovery.isEnabled(this)) R.string.s_adb_recovery_enabled
+                            else R.string.s_adb_recovery_detail
+                        )
+                        val messageRes = if (enabled) R.string.s_adb_recovery_disabled
+                            else if (result.getOrNull() == true) R.string.s_adb_recovery_exposed
+                            else R.string.s_adb_recovery_enabled_toast
+                        val messageText = if (result.isSuccess) getString(messageRes)
+                            else result.exceptionOrNull()?.message ?: getString(R.string.s_adb_recovery_failed)
+                        android.widget.Toast.makeText(this, messageText, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            }
+            .show()
+    }
+
+    private fun setupAudio(connectPort: Int? = null, method: CallAudio.Setup.Method = CallAudio.Setup.Method.WIRELESS) {''',
+    "ADB recovery confirmation dialog",
+)
 MAIN.write_text(main)
 
 
