@@ -1,3 +1,7 @@
 [submodule "upstream/tether"]
 	path = upstream/tether
 	url = https://github.com/amirwmr/tether.git
+
+[submodule "upstream/ezcall"]
+	path = upstream/ezcall
+	url = https://github.com/ehsatn/EZcall.git
