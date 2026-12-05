@@ -251,7 +251,33 @@ for old, new in (
     swift = swift.replace(old, new)
 APP.write_text(swift)
 
+swift = swift.replace('navigationTitle("EasyCall")', 'navigationTitle("SIMBridge")')
+APP.write_text(swift)
+
 for relative, replacements in {
+    'ios/ezcall/ContactViews.swift': [('EasyCall sends the names and phone numbers you selected to the linked Sender.', 'SIMBridge sends the names and phone numbers you selected to the linked Android phone.')],
+    'ios/ezcall/SiriShortcuts.swift': [
+        ('EasyCall hasn’t recorded any missed calls yet.', 'SIMBridge hasn’t recorded any missed calls yet.'),
+        ('Confirm the phone number in EasyCall.', 'Confirm the phone number in SIMBridge.'),
+        ('Allow call control in ezcall on Android.', 'Allow call control in SIMBridge on Android.'),
+    ],
+    'ios/ezcall/RelayController.swift': [
+        ('Open EasyCall to continue this call using the Android phone for audio.', 'Open SIMBridge to continue this call using the Android phone for audio.'),
+        ('Link your Android to EasyCall first.', 'Link your Android to SIMBridge first.'),
+    ],
+    'ios/ezcallWidgets/EzcallWidgets.swift': [('See EasyCall status and open Calls or Messages.', 'See SIMBridge status and open Calls or Messages.')],
+}.items():
+    path = ROOT / relative
+    source = path.read_text()
+    for old, new in replacements:
+        source = source.replace(old, new)
+    path.write_text(source)
+
+for relative in ('ios/ezcall/InfoPlist.xcstrings', 'ios/ezcallWidgets/Localizable.xcstrings'):
+    path = ROOT / relative
+    if path.exists():
+        source = path.read_text().replace('EasyCall', 'SIMBridge').replace('ezcall', 'SIMBridge')
+        path.write_text(source)
     'ios/ezcall/ScannerSheet.swift': [('Use the code shown by ezcall on Android.', 'Use the code shown by SIMBridge on Android.')],
     'ios/ezcall/InCallView.swift': [('ezcall Audio', 'SIMBridge Audio')],
 }.items():
