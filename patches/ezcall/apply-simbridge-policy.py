@@ -401,69 +401,77 @@ LOCAL_ADB = ROOT / "android/app/src/main/java/app/ezcall/android/LocalAdb.kt"
 local_adb = LOCAL_ADB.read_text()
 local_adb = once(
     local_adb,
-    '''    fun shell(context: Context, command: String, connectPort: Int? = null): String {
-        val adb = verifiedConnection(context, connectPort)
-        return try {
-            exec(adb, "shell:$command")
-        } finally {
-            adb.close()
-        }
-    }
+    '''        require(connectPort == null || connectPort in 1024..65535)
 ''',
-    '''    fun shell(context: Context, command: String, connectPort: Int? = null): String {
-        val adb = if (AdbRecovery.isEnabled(context)) {
-            runCatching { verifiedLegacyConnection(context, 5555) }
-                .getOrElse { verifiedConnection(context, connectPort) }
-        } else verifiedConnection(context, connectPort)
-        return try {
-            exec(adb, "shell:$command")
-        } finally {
-            adb.close()
+    '''        require(connectPort == null || connectPort in 1024..65535)
+        if (AdbRecovery.isEnabled(context)) {
+            val legacy = runCatching { verifiedLegacyConnection(context, 5555) }.getOrNull()
+            if (legacy != null) return legacy.use { exec(it, command) }
         }
-    }
-
-    fun shellLegacy(context: Context, command: String, port: Int = 5555): String {
-        val adb = verifiedLegacyConnection(context, port)
-        return try {
-            exec(adb, "shell:$command")
-        } finally {
-            adb.close()
-        }
-    }
+''',
+    "prefer verified local ADB when recovery is enabled",
+)
+legacy_methods = '''    fun shellLegacy(context: Context, command: String, port: Int = 5555): String =
+        verifiedLegacyConnection(context, port).use { exec(it, command) }
 
     fun enableTcpip(context: Context, port: Int = 5555, connectPort: Int? = null): String {
         val adb = verifiedConnection(context, connectPort)
         return try {
-            exec(adb, "tcpip:$port")
+            execHost(adb, "tcpip:$port")
         } finally {
             adb.close()
         }
     }
-''',
-    "classic ADB local shell fallback",
-)
-legacy_anchor = '''    private fun verifiedConnection(context: Context, connectPort: Int?): Connection {
-'''
-legacy_impl = '''    private fun verifiedLegacyConnection(context: Context, port: Int): Connection {
+
+    private fun verifiedLegacyConnection(context: Context, port: Int): Connection {
         val adb = Connection(key())
-        adb.setApi(Build.VERSION.SDK_INT)
-        adb.setTimeout(4_000)
-        if (!adb.connect("127.0.0.1", port)) {
-            adb.close()
-            throw IOException("Could not connect to local ADB port $port")
+        try {
+            adb.setApi(Build.VERSION.SDK_INT)
+            adb.setTimeout(8, TimeUnit.SECONDS)
+            if (!adb.connect("127.0.0.1", port)) throw IOException("Local ADB port $port refused the connection")
+            val nonce = AdbIdentity.newNonce()
+            exec(adb, AdbIdentity.command(
+                context.packageName + AdbIdentity.AUTHORITY_SUFFIX,
+                Process.myUid() / 100_000,
+                nonce,
+            ))
+            if (!AdbIdentity.consume(nonce)) throw AdbIdentity.Unverified()
+            return adb
+        } catch (error: Exception) {
+            runCatching { adb.close() }
+            throw error
         }
-        val nonce = AdbIdentity.newNonce()
-        val response = runCatching { exec(adb, AdbIdentity.command(context, nonce)) }
-            .getOrElse { adb.close(); throw it }
-        if (!AdbIdentity.consume(nonce, response)) {
-            adb.close()
-            throw IOException("Local ADB identity proof failed")
-        }
-        return adb
     }
 
 '''
-local_adb = once(local_adb, legacy_anchor, legacy_impl + legacy_anchor, "legacy ADB identity proof")
+local_adb = once(
+    local_adb,
+    "    private fun verifiedConnection(context: Context, port: Int): Connection {",
+    legacy_methods + "    private fun verifiedConnection(context: Context, port: Int): Connection {",
+    "legacy ADB connection and host tcpip command",
+)
+exec_anchor = '''    private fun exec(adb: AbsAdbConnectionManager, command: String): String {
+'''
+exec_host = '''    private fun execHost(adb: AbsAdbConnectionManager, command: String): String {
+        adb.openStream(command).use { stream ->
+            val input = stream.openInputStream()
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(1_024)
+            try {
+                while (output.size() < 16_384) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                }
+            } catch (error: IOException) {
+                if (!stream.isClosed) throw error
+            }
+            return output.toString(Charsets.UTF_8.name())
+        }
+    }
+
+'''
+local_adb = once(local_adb, exec_anchor, exec_host + exec_anchor, "ADB host command stream")
 LOCAL_ADB.write_text(local_adb)
 
 RECOVERY = ROOT / "android/app/src/main/java/app/ezcall/android/AdbRecovery.kt"
