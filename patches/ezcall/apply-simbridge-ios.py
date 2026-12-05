@@ -20,7 +20,8 @@ project, n = re.subn(r'(?m)^\s*AA0000000000000000000080 /\* Embed App Extensions
 if n != 1: raise SystemExit('Expected one extension phase reference')
 project, n = re.subn(r'(?ms)^\s*AA0000000000000000000080 /\* Embed App Extensions \*/ = \{.*?^\s*\};\s*\n', '', project)
 if n != 1: raise SystemExit('Expected one extension phase definition')
-project = re.sub(r'(?m)^\s*[A-F0-9]{24} /\* [^*]+\.appex in Embed App Extensions \*/ = \{[^\n]*\};\s*\n', '', project)
+# Drop PBXBuildFile records that refer to the removed embed phase.
+project = '\n'.join(line for line in project.splitlines() if 'Embed App Extensions' not in line)
 target = re.search(r'(?ms)(AA0000000000000000000040 /\* ezcall \*/ = \{.*?^\s*dependencies = )\([^;]*\);', project)
 if not target: raise SystemExit('Could not locate main iOS target dependency list')
 project = project[:target.start()] + target.group(1) + '();' + project[target.end():]
