@@ -47,6 +47,23 @@ main, n = re.subn(r'\s*if \(!inGuide && RelayState\.handsetAudioCallId != null\)
 if n != 1: raise SystemExit("replacement call-screen shortcut not found")
 mainp.write_text(main)
 
+# If the initial pairing registration could not discover adbd, retry from the explicit audio setup screen.
+main = mainp.read_text()
+main = once(main, '            val result = runCatching { CallAudio.Setup.start(context, connectPort, method, enableAudio, onRootGranted) }',
+'''            val result = runCatching {
+                if (method == CallAudio.Setup.Method.WIRELESS) {
+                    val pkg = context.packageName
+                    val registration = LocalAdb.shell(context,
+                        "set -e; appops set $pkg MANAGE_ONGOING_CALLS allow; " +
+                        "cmd telecom add-or-remove-call-companion-app $pkg 0; " +
+                        "cmd telecom add-or-remove-call-companion-app $pkg 1; " +
+                        "echo SIMBRIDGE_COMPANION_READY", connectPort)
+                    check(registration.contains("SIMBRIDGE_COMPANION_READY")) { "Call Companion registration failed" }
+                }
+                CallAudio.Setup.start(context, connectPort, method, enableAudio, onRootGranted)
+            }''', "audio setup companion retry")
+mainp.write_text(main)
+
 sp = ROOT / "android/app/src/main/java/app/ezcall/android/SenderInCallService.kt"
 s = sp.read_text().replace('import android.app.role.RoleManager\n', '')
 s = s.replace('import android.telecom.VideoProfile\n', 'import android.telecom.VideoProfile\nimport android.telecom.TelecomManager\n')
