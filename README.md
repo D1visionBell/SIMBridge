@@ -46,5 +46,5 @@ Do not treat an artifact as release-ready until its workflow job has actually ru
 ## Development principles
 
 - EZcall supplies the product structure, BLE protocol, pairing, sync, iOS receiver and initial audio implementation.
-- Tether contributes only independently reviewed improvements absent or weaker in EZcall, especially the non-UI Telecom companion experiment and call lifecycle/route handling.
+- Tether contributes selected call lifecycle and audio-route code where it is stronger. SIMBridge adapts its call tracking into a non-UI Telecom companion; that companion behavior is our overlay, not an upstream Tether feature.
 - iTell is used as the comparative benchmark for audio quality, Bluetooth-only behavior, latency, recovery and user experience; do not copy undocumented behavior without evidence.
