@@ -111,6 +111,16 @@ if "#if canImport(FoundationNetworking)" not in policy:
         "import Foundation\n#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\n",
         1,
     )
+policy = policy.replace('    static let testFlightURL = URL(string: "https://testflight.apple.com/join/gRnJCZ5E")!\n', "")
+policy = policy.replace('    private static let policyURL = URL(string: "https://ehsatn.github.io/EZcall/ios-update.json")!\n', "")
+policy = sub_once(
+    policy,
+    r'(?ms)^    static func fetchMinimumSupportedBuild\(\) async -> Int\? \{.*?^    \}\n',
+    "",
+    "remove remote EZcall/TestFlight update fetch",
+)
+if "testflight.apple.com" in policy.lower() or "ehsatn.github.io/EZcall" in policy:
+    raise SystemExit("iOS update policy still references EZcall/TestFlight")
 POLICY.write_text(policy)
 
 # Keep Siri shortcuts, but remove AutoFill and App Group entitlements for Personal Team signing.
