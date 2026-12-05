@@ -4,7 +4,7 @@ User's direct A/B testing establishes that iTell call quality is better than the
 
 ## iTell 1.7.52: exact APK findings
 
-The iTell 1.7.52 APK was uploaded and statically analyzed in earlier project work. The original binary is not available in the current turn for fresh inspection; the following is carried forward from that prior report. Android uses MediaCodec with MIME audio/opus for both encoder and decoder. The encoder creates an Opus format at 16 kHz, mono, and accepts a bitrate supplied dynamically by the selected audio configuration; it sets max-input-size=2560. The decoder configures OpusHead/csd buffers and reports its output sample rate.
+The iTell 1.7.52 APK was materialized from the user's Library and its DEX strings/method references were inspected in this session. Android uses MediaCodec with MIME audio/opus for both encoder and decoder; the saved A54 log supplies the runtime measurements. This is static inspection plus prior runtime evidence, not a new live call test. The encoder creates an Opus format at 16 kHz, mono, and accepts a bitrate supplied dynamically by the selected audio configuration; it sets max-input-size=2560. The decoder configures OpusHead/csd buffers and reports its output sample rate.
 
 The APK contains audio_order, audio_recipes, audioProfile and "audio method chosen by" strings, indicating device/audio configuration is selected dynamically. The exact bitrate, frame duration, encoder complexity, FEC and DTX settings are not recoverable from the current static evidence. The UI label "koala" is not present as a static string; it may be a server-supplied profile label, but that is not proven.
 
