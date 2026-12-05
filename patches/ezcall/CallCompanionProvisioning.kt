@@ -16,7 +16,7 @@ internal object CallCompanionProvisioning {
 
         val pkg = context.packageName
         fun run(command: String, label: String) {
-            val output = LocalAdb.shell(context, "$command 2>&1; echo __exit:\\$?", connectPort)
+            val output = LocalAdb.shell(context, "$command 2>&1; echo __exit:\$?", connectPort)
             if (!output.contains("__exit:0")) throw IOException("$label failed: $output")
         }
         run("appops set $pkg MANAGE_ONGOING_CALLS allow", "MANAGE_ONGOING_CALLS AppOp")
