@@ -571,14 +571,16 @@ RELAY.write_text(RELAY_ADB)
 
 # Force Android call media to BLE: do not open the optional LAN/UDP audio server.
 RELAY_BLE = RELAY.read_text()
-RELAY_BLE, lan_removed = re.subn(
-    r"(?ms)^\s*closeLanAudio\(\)\s*\n\s*if \(audioRouteV2 && transport\?\.supportsLanAudio\(\) == true\) \{.*?^\s*lanPcmNegotiated = lanPcm && lanAudio != null\s*$",
-    "                    closeLanAudio()\n                    lanPcmNegotiated = false",
-    RELAY_BLE,
-    count=1,
-)
-if lan_removed != 1:
-    raise SystemExit(f"disable Android LAN audio listener: expected one block, found {lan_removed}")
+lan_marker = "lanPcmNegotiated = lanPcm && lanAudio != null"
+lan_end = RELAY_BLE.find(lan_marker)
+lan_start = RELAY_BLE.rfind("closeLanAudio()", 0, lan_end)
+if lan_start < 0 or lan_end < 0:
+    raise SystemExit("disable Android LAN audio listener: expected LAN setup block")
+lan_line_end = RELAY_BLE.find("\n", lan_end)
+if lan_line_end < 0: lan_line_end = len(RELAY_BLE)
+RELAY_BLE = RELAY_BLE[:lan_start] + "closeLanAudio()\\n                    lanPcmNegotiated = false" + RELAY_BLE[lan_line_end:]
+lan_removed = 1
+if lan_removed != 1: raise SystemExit("disable Android LAN audio listener failed")    raise SystemExit(f"disable Android LAN audio listener: expected one block, found {lan_removed}")
 RELAY_BLE = once(
     RELAY_BLE,
     '''                        .apply { if (lanPcmNegotiated) put(LanPcm.CAPABILITY, true) }
