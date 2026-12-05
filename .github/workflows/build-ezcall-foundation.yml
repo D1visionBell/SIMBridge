@@ -1,0 +1,92 @@
+name: EZcall foundation verification
+
+on:
+  push:
+    branches: [simbridge/ezcall-foundation]
+    paths:
+      - '.gitmodules'
+      - 'upstream/ezcall'
+      - 'upstream/tether'
+      - '.github/workflows/build-ezcall-foundation.yml'
+      - 'docs/EZCALL_BASED_IMPLEMENTATION_PLAN_FA.md'
+  pull_request:
+    branches: [simbridge/ezcall-foundation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: EZcall Android baseline build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: upstream/ezcall/android
+    steps:
+      - name: Checkout pinned source submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Select JDK 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      - name: Install Android SDK 36
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Build and test EZcall Android baseline
+        run: |
+          bash ./gradlew --no-daemon --stacktrace \
+            :app:assembleDebug :app:testDebugUnitTest :app:lintDebug \
+            :receiver:assembleDebug :receiver:testDebugUnitTest :receiver:lintDebug
+
+  ios:
+    name: EZcall iOS baseline build and protocol checks
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - name: Checkout pinned source submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Verify Swift relay protocol
+        run: |
+          xcrun --sdk macosx swiftc upstream/ezcall/ios/ezcall/RelayWire.swift \
+            upstream/ezcall/ios/ezcall/LocalData.swift \
+            upstream/ezcall/ios/ezcall/SmsWorkflow.swift \
+            upstream/ezcall/ios/ezcall/RelayPasscode.swift \
+            upstream/ezcall/ios/Checks/WireCheck.swift \
+            -o "$RUNNER_TEMP/ezcall-wire-check"
+          "$RUNNER_TEMP/ezcall-wire-check" \
+            upstream/ezcall/tests/protocol-v1.json \
+            upstream/ezcall/tests/protocol-scenario.json
+
+      - name: Verify audio jitter buffering
+        run: |
+          xcrun --sdk macosx swiftc upstream/ezcall/ios/ezcall/RelayWire.swift \
+            upstream/ezcall/ios/ezcall/CallAudio.swift \
+            upstream/ezcall/ios/Checks/AudioJitterCheck.swift \
+            -o "$RUNNER_TEMP/ezcall-audio-check"
+          "$RUNNER_TEMP/ezcall-audio-check"
+
+      - name: Build iOS app for a physical device
+        run: |
+          xcodebuild -project upstream/ezcall/ios/ezcall.xcodeproj \
+            -scheme ezcall -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ezcall-derived" \
+            CODE_SIGNING_ALLOWED=NO build
