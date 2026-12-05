@@ -284,6 +284,218 @@ pairing = once(
 PAIRING.write_text(pairing)
 
 
+
+# Optional iTell-style ADB recovery: classic localhost port first, Wireless-debugging TLS fallback.
+LOCAL_ADB = ROOT / "android/app/src/main/java/app/ezcall/android/LocalAdb.kt"
+local_adb = LOCAL_ADB.read_text()
+local_adb = once(
+    local_adb,
+    '''    fun shell(context: Context, command: String, connectPort: Int? = null): String {
+        val adb = verifiedConnection(context, connectPort)
+        return try {
+            exec(adb, "shell:$command")
+        } finally {
+            adb.close()
+        }
+    }
+''',
+    '''    fun shell(context: Context, command: String, connectPort: Int? = null): String {
+        val adb = if (AdbRecovery.isEnabled(context)) {
+            runCatching { verifiedLegacyConnection(context, 5555) }
+                .getOrElse { verifiedConnection(context, connectPort) }
+        } else verifiedConnection(context, connectPort)
+        return try {
+            exec(adb, "shell:$command")
+        } finally {
+            adb.close()
+        }
+    }
+
+    fun shellLegacy(context: Context, command: String, port: Int = 5555): String {
+        val adb = verifiedLegacyConnection(context, port)
+        return try {
+            exec(adb, "shell:$command")
+        } finally {
+            adb.close()
+        }
+    }
+
+    fun enableTcpip(context: Context, port: Int = 5555, connectPort: Int? = null): String {
+        val adb = verifiedConnection(context, connectPort)
+        return try {
+            exec(adb, "tcpip:$port")
+        } finally {
+            adb.close()
+        }
+    }
+''',
+    "classic ADB local shell fallback",
+)
+legacy_anchor = '''    private fun verifiedConnection(context: Context, connectPort: Int?): Connection {
+'''
+legacy_impl = '''    private fun verifiedLegacyConnection(context: Context, port: Int): Connection {
+        val adb = Connection(key())
+        adb.setApi(Build.VERSION.SDK_INT)
+        adb.setTimeout(4_000)
+        if (!adb.connect("127.0.0.1", port)) {
+            adb.close()
+            throw IOException("Could not connect to local ADB port $port")
+        }
+        val nonce = AdbIdentity.newNonce()
+        val response = runCatching { exec(adb, AdbIdentity.command(context, nonce)) }
+            .getOrElse { adb.close(); throw it }
+        if (!AdbIdentity.consume(nonce, response)) {
+            adb.close()
+            throw IOException("Local ADB identity proof failed")
+        }
+        return adb
+    }
+
+'''
+local_adb = once(local_adb, legacy_anchor, legacy_impl + legacy_anchor, "legacy ADB identity proof")
+LOCAL_ADB.write_text(local_adb)
+
+RECOVERY = ROOT / "android/app/src/main/java/app/ezcall/android/AdbRecovery.kt"
+RECOVERY.write_text("""package app.ezcall.android
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.Settings
+import android.util.Log
+import java.io.IOException
+
+internal object AdbRecovery {
+    private const val PREFS = "simbridge_adb_recovery"
+    private const val ENABLED = "enabled"
+    private const val ORIGINAL_ADB = "original_adb_enabled"
+    private const val ORIGINAL_DEV = "original_development_settings_enabled"
+    private const val ORIGINAL_WRITE = "original_write_secure_settings"
+    private const val EXPOSED = "external_bind"
+    private const val PORT = 5555
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun isEnabled(context: Context) = prefs(context).getBoolean(ENABLED, false)
+    fun isExposed(context: Context) = prefs(context).getBoolean(EXPOSED, false)
+
+    fun enable(context: Context, connectPort: Int? = null): String {
+        if (isEnabled(context)) return status(context)
+        val packageName = context.packageName
+        val originalAdb = Settings.Global.getInt(
+            context.contentResolver, Settings.Global.ADB_ENABLED, 0
+        )
+        val originalDev = Settings.Global.getInt(
+            context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0
+        )
+        val originalWrite = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+            PackageManager.PERMISSION_GRANTED
+
+        requireSuccess(
+            LocalAdb.shell(context,
+                "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS", connectPort),
+            "grant WRITE_SECURE_SETTINGS"
+        )
+        requireSuccess(
+            LocalAdb.shell(context,
+                "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS allow", connectPort),
+            "grant ACCESS_RESTRICTED_SETTINGS app-op"
+        )
+        requireSuccess(
+            LocalAdb.shell(context,
+                "settings put global development_settings_enabled 1; settings put global adb_enabled 1",
+                connectPort),
+            "enable ADB"
+        )
+
+        // adbd may restart while changing transports; verify the classic port instead of trusting
+        // the command's return text. The user explicitly opts into this port in the settings UI.
+        runCatching { LocalAdb.enableTcpip(context, PORT, connectPort) }
+        var ready = false
+        repeat(8) {
+            if (!ready) {
+                ready = runCatching {
+                    LocalAdb.shellLegacy(context, "echo SIMBRIDGE_ADB_READY", PORT)
+                        .contains("SIMBRIDGE_ADB_READY")
+                }.getOrDefault(false)
+                if (!ready) Thread.sleep(700)
+            }
+        }
+        if (!ready) {
+            runCatching {
+                LocalAdb.shell(context,
+                    "settings put global development_settings_enabled $originalDev; " +
+                        "settings put global adb_enabled $originalAdb; " +
+                        "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; " +
+                        "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default",
+                    connectPort)
+            }
+            throw IOException("Local ADB port 5555 did not become available. Wireless Debugging is still required.")
+        }
+
+        val listeners = runCatching {
+            LocalAdb.shellLegacy(context, "ss -ltn | grep ':5555' || true", PORT)
+        }.getOrDefault("")
+        val exposed = listOf("0.0.0.0:5555", ":::5555", "*:5555").any(listeners::contains)
+        prefs(context).edit()
+            .putBoolean(ENABLED, true)
+            .putInt(ORIGINAL_ADB, originalAdb)
+            .putInt(ORIGINAL_DEV, originalDev)
+            .putBoolean(ORIGINAL_WRITE, originalWrite)
+            .putBoolean(EXPOSED, exposed)
+            .apply()
+        return status(context)
+    }
+
+    fun disable(context: Context, connectPort: Int? = null): String {
+        if (!isEnabled(context)) return "ADB recovery is already disabled."
+        val p = prefs(context)
+        val originalAdb = p.getInt(ORIGINAL_ADB, 0)
+        val originalDev = p.getInt(ORIGINAL_DEV, 0)
+        if (originalAdb == 1) {
+            runCatching { LocalAdb.shell(context, "setprop service.adb.tcp.port -1", connectPort) }
+        }
+        try {
+            Settings.Global.putInt(context.contentResolver,
+                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, originalDev)
+            Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, originalAdb)
+        } catch (error: SecurityException) {
+            Log.w("SimBridgeAdb", "Could not restore the original ADB settings", error)
+        }
+        p.edit().putBoolean(ENABLED, false).putBoolean(EXPOSED, false).apply()
+        return "ADB keep-alive disabled and the original Developer options/ADB state was restored. " +
+            "The WRITE_SECURE_SETTINGS grant remains until SIMBridge is uninstalled or revoked."
+    }
+
+    fun onBoot(context: Context) = ensureEnabled(context)
+
+    fun ensureEnabled(context: Context) {
+        if (!isEnabled(context)) return
+        try {
+            val resolver = context.contentResolver
+            if (Settings.Global.getInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 1) {
+                Settings.Global.putInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1)
+            }
+            if (Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 1) {
+                Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 1)
+            }
+        } catch (error: SecurityException) {
+            Log.w("SimBridgeAdb", "ADB keep-alive permission is missing", error)
+        }
+    }
+
+    private fun status(context: Context) =
+        if (isExposed(context))
+            "ADB recovery enabled on port 5555. Warning: the port listens on all interfaces; use only trusted networks."
+        else "ADB recovery enabled through local port 5555."
+
+    private fun requireSuccess(output: String, action: String) {
+        if (!output.contains("__exit:0")) throw IOException("$action failed: $output")
+    }
+}
+""")
+
 # On the tested Samsung A54 firmware, try the iTell-compatible redirect route first.
 # Keep the normal Telecom route as a one-time fallback; other devices retain EZcall defaults.
 CALL_ROUTE = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudioRoute.kt"
