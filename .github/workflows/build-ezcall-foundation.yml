@@ -11,7 +11,7 @@ on:
       - '.github/workflows/build-ezcall-foundation.yml'
       - 'docs/EZCALL_BASED_IMPLEMENTATION_PLAN_FA.md'
   pull_request:
-    branches: [simbridge/ezcall-foundation]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
