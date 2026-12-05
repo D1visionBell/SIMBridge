@@ -64,6 +64,7 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 
 ### مرحله 3 — صوت و Provisioning
 - استفاده از EZcall CallAudio/CallAudioServer و Opus به‌عنوان baseline.
+- مسیر اختیاری LAN/Wi-Fi در Android و iOS غیرفعال می‌شود؛ همهٔ بسته‌های صوتی باید از Audio RX/TX روی BLE عبور کنند.
 - مقایسهٔ Audio routeهای Samsung با شواهد iTell روی همان گوشی.
 - یک بار Wireless Debugging برای provisioning مجاز است.
 - بررسی جداگانهٔ helper پس از خاموش شدن Wi-Fi، Wireless Debugging، Developer Options، توقف adbd و reboot.
@@ -71,6 +72,7 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 
 ### مرحله 4 — iOS
 - استفاده از RelayWire، BLE، CallAudio، CallKit و رابط SwiftUI از EZcall.
+- برای IPA مخصوص Apple Personal Team، targetهای Widget و AutoFill از اپ اصلی جدا می‌شوند و entitlementهای App Groups، Siri، Default Calling/Messaging و Credential Provider اعمال نمی‌شوند؛ CallKit و BLE در اپ اصلی حفظ می‌شوند.
 - اعمال Bundle ID و برند SIMBridge.
 - حذف capabilityها و entitlementهایی که با Apple Personal Team/Sideloadly ناسازگارند؛ فقط پس از بررسی هر entitlement و اثرش.
 - حفظ background reconnect و بررسی واقعی روی iOS هدف.
@@ -100,3 +102,31 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 - EZcall submodule pin: `f7a772f01a055a6c599d4be10a68c88bfef6883c`
 - Tether submodule حفظ شده است: `upstream/tether`
 - شاخهٔ `main` تغییر داده نشده است.
+
+
+## پیشرفت پیاده‌سازی EZcall foundation — 2026-12-05
+
+- شاخهٔ مستقل `simbridge/ezcall-foundation` ساخته شد؛ `main` دست‌نخورده است.
+- EZcall روی Commit ثابت `f7a772f01a055a6c599d4be10a68c88bfef6883c` در `upstream/ezcall` اضافه شد.
+- Tether در `upstream/tether` به‌عنوان مرجع ثانویه حفظ شد.
+- Overlay Android در `patches/ezcall/apply-simbridge-policy.py` اضافه شد: حذف ACTION_DIAL و درخواست ROLE_DIALER، حذف UI تماس جایگزین، تبدیل InCallService به non-UI، تعریف Call Companion، Provisioning با Wireless Debugging بعد از Pairing و شناسهٔ برنامهٔ `com.simbridge.gateway`.
+- Overlay صوتی، مسیر LAN/Wi-Fi را در Android و iOS غیرفعال می‌کند تا رسانه فقط روی BLE باشد.
+- Overlay iOS در `patches/ezcall/apply-simbridge-ios.py` اضافه شد: حذف وابستگی Widget/AutoFill از اپ اصلی و تغییر نام برنامه به SIMBridge برای IPA قابل نصب با Sideloadly.
+- Workflow جدید `.github/workflows/build-ezcall-foundation.yml` برای build/test Android و بررسی Swift و بسته‌بندی APK/IPA ایجاد شد.
+
+### بررسی‌های محلی انجام‌شده روی ZIP ارسالی
+
+- تمام anchorهای تغییرات Android و iOS روی سورس ZIP منطبق شدند و تبدیل‌های overlay بدون خطا اجرا شدند.
+- بررسی‌های policy تأیید کردند ACTION_DIAL، ROLE_DIALER و IN_CALL_SERVICE_UI از مسیر Android حذف می‌شوند.
+- Kotlin فایل‌های جدید CallCompanionAccess و CallCompanionProvisioning با stubهای API کامپایل شدند.
+- `ios/Checks/CallRoutingCheck.swift` موفق شد.
+- بررسی Swift مبتنی بر CryptoKit در این محیط Linux اجرا نشد، چون CryptoKit در Swift Linux در دسترس نیست؛ باید در macOS CI اجرا شود.
+- Gradle در این محیط اجرا نشد، چون wrapper نیاز به دانلود Gradle دارد و دسترسی شبکهٔ این محیط مسدود است.
+- GitHub Actions runهای `47478933344` و بعدی بلافاصله با runner_id صفر و بدون هیچ step خاتمه یافتند؛ بنابراین این failureها هنوز نتیجهٔ build/test نیستند و باید دسترسی/ظرفیت runner در GitHub بررسی شود.
+
+### محدودیت‌های باز
+
+- Call Companion روی Samsung A54 هنوز روی دستگاه اثبات نشده است. فرمان `cmd telecom add-or-remove-call-companion-app` یک مسیر shell/test override است و ممکن است پس از restart سرویس Telecom نیاز به ثبت مجدد داشته باشد.
+- helper صوتی shell در EZcall طبق مستند upstream با restart اندروید متوقف می‌شود؛ روشن‌کردن دوبارهٔ آن بدون Wireless Debugging یا Wi-Fi هنوز حل نشده است.
+- کیفیت صدای BLE-only هنوز با تماس واقعی روی A54/iPhone و در مقایسه با iTell اندازه‌گیری نشده است.
+- IPA unsigned و APK هنوز از CI دریافت نشده‌اند؛ workflow باید روی runner واقعی سبز شود.
