@@ -187,6 +187,46 @@ main = once(
 MAIN.write_text(main)
 
 
+# Localize the opt-in ADB recovery control.
+adb_strings = {
+    ROOT / "android/app/src/main/res/values/sender_localized.xml": """    <string name="s_adb_recovery_name">Keep ADB available after setup</string>
+    <string name="s_adb_recovery_detail">Optional recovery after one-time Wireless Debugging setup. May keep ADB TCP on port 5555 active.</string>
+    <string name="s_adb_recovery_enabled">Enabled — ADB recovery on port 5555</string>
+    <string name="s_adb_recovery_warning">SIMBridge will grant WRITE_SECURE_SETTINGS and keep Android ADB enabled so the shell helper can reconnect without Wi-Fi or Wireless Debugging. It uses TCP port 5555, which may be reachable from other devices on your network. Enable only on trusted networks.</string>
+    <string name="s_adb_recovery_enable_title">Enable ADB recovery?</string>
+    <string name="s_adb_recovery_disable_title">Disable ADB recovery?</string>
+    <string name="s_adb_recovery_enable">Enable</string>
+    <string name="s_adb_recovery_disable">Disable</string>
+    <string name="s_adb_recovery_working">Configuring ADB recovery…</string>
+    <string name="s_adb_recovery_disabled">ADB keep-alive disabled. Previous Developer options and ADB state restored.</string>
+    <string name="s_adb_recovery_enabled_toast">ADB recovery enabled on local port 5555.</string>
+    <string name="s_adb_recovery_exposed">ADB recovery enabled, but port 5555 listens on all interfaces. Use only trusted networks.</string>
+    <string name="s_adb_recovery_failed">ADB recovery could not be enabled.</string>
+    <string name="s_adb_recovery_disable_detail">Stops SIMBridge from re-enabling ADB and restores the original Developer options and ADB settings. The WRITE_SECURE_SETTINGS grant may remain until SIMBridge is uninstalled.</string>
+""",
+    ROOT / "android/app/src/main/res/values-fa/sender_localized.xml": """    <string name="s_adb_recovery_name">حفظ دسترسی ADB پس از راه‌اندازی</string>
+    <string name="s_adb_recovery_detail">اختیاری؛ پس از جفت‌سازی یک‌باره با Wireless Debugging، برای اتصال مجدد دستیار صوتی استفاده می‌شود.</string>
+    <string name="s_adb_recovery_enabled">فعال — بازیابی ADB از درگاه ۵۵۵۵</string>
+    <string name="s_adb_recovery_warning">SIMBridge مجوز WRITE_SECURE_SETTINGS می‌گیرد و ADB را فعال نگه می‌دارد تا دستیار صوتی بدون Wi-Fi یا Wireless Debugging دوباره وصل شود. درگاه TCP شمارهٔ ۵۵۵۵ ممکن است از دستگاه‌های دیگر شبکه قابل دسترسی باشد. فقط در شبکهٔ مورد اعتماد فعال کن.</string>
+    <string name="s_adb_recovery_enable_title">بازیابی ADB فعال شود؟</string>
+    <string name="s_adb_recovery_disable_title">بازیابی ADB غیرفعال شود؟</string>
+    <string name="s_adb_recovery_enable">فعال‌سازی</string>
+    <string name="s_adb_recovery_disable">غیرفعال‌سازی</string>
+    <string name="s_adb_recovery_working">در حال تنظیم بازیابی ADB…</string>
+    <string name="s_adb_recovery_disabled">حفظ ADB غیرفعال شد و تنظیمات قبلی توسعه‌دهنده و ADB بازگردانده شد.</string>
+    <string name="s_adb_recovery_enabled_toast">بازیابی ADB از درگاه محلی ۵۵۵۵ فعال شد.</string>
+    <string name="s_adb_recovery_exposed">بازیابی ADB فعال شد، اما درگاه ۵۵۵۵ روی همهٔ رابط‌های شبکه گوش می‌دهد. فقط در شبکهٔ مورد اعتماد استفاده کن.</string>
+    <string name="s_adb_recovery_failed">فعال‌سازی بازیابی ADB ناموفق بود.</string>
+    <string name="s_adb_recovery_disable_detail">از فعال‌سازی دوبارهٔ ADB توسط SIMBridge جلوگیری می‌کند و تنظیمات قبلی را بازمی‌گرداند. مجوز WRITE_SECURE_SETTINGS ممکن است تا حذف SIMBridge باقی بماند.</string>
+""",
+}
+for resource, entries in adb_strings.items():
+    xml = resource.read_text()
+    if "s_adb_recovery_name" not in xml:
+        xml = xml.replace("</resources>", entries + "</resources>")
+    resource.write_text(xml)
+
+
 # Keep the InCallService as a non-UI companion. Never launch a replacement call screen.
 incall = INCALL.read_text().replace("import android.app.role.RoleManager\n", "")
 incall = once(
