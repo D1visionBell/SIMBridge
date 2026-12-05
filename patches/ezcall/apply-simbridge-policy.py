@@ -502,12 +502,16 @@ CALL_AUDIO.write_text(call_audio)
 # MANAGE_ONGOING_CALLS is a shell AppOp only, not a manifest permission.
 (ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").write_text((PATCHES / "CallCompanionProvisioning.kt").read_text())
 
-# SIMBridge Android application identity and installable package name.
+# Preserve EZcall's original Android application identity. Only the visible
+# product name changes; package IDs, namespace and provider authorities are
+# compatibility-critical for existing pairing state and companion provisioning.
 APP_BUILD = ROOT / "android/app/build.gradle.kts"
 build = APP_BUILD.read_text()
-build = once(build, 'applicationId = "app.ezcall.android"', 'applicationId = "com.simbridge.gateway"',
-             "Android application ID")
-build = once(build, 'versionCode = 62', 'versionCode = 22', "Android version code")
+if 'applicationId = "app.ezcall.android"' not in build:
+    raise SystemExit("Unexpected Android applicationId; refusing to alter the upstream app identity")
+if 'namespace = "app.ezcall.android"' not in build:
+    raise SystemExit("Unexpected Android namespace; refusing to alter the upstream code namespace")
+build = once(build, 'versionCode = 62', 'versionCode = 122', "Android monotonic version code")
 build = once(build, 'versionName = "0.1.60"', 'versionName = "0.1.22"', "Android version name")
 APP_BUILD.write_text(build)
 manifest = once(
@@ -528,7 +532,7 @@ for icon_path in (
     icon = once(
         icon,
         '    <group android:translateX="32" android:translateY="32">',
-        '    <group android:pivotX="128" android:pivotY="128" android:scaleX="1.30" android:scaleY="1.30">\n'
+        '    <group android:pivotX="128" android:pivotY="128" android:scaleX="0.83" android:scaleY="0.83">\n'
         '        <group android:translateX="32" android:translateY="32">',
         f"scale original Android launcher mark: {icon_path.name}",
     )
@@ -574,6 +578,8 @@ incall = INCALL.read_text()
 relay = RELAY.read_text()
 ios = IOS_RELAY.read_text()
 assert "android.permission.CALL_COMPANION_APP" in manifest
+assert 'applicationId = "app.ezcall.android"' in (ROOT / "android/app/build.gradle.kts").read_text()
+assert 'namespace = "app.ezcall.android"' in (ROOT / "android/app/build.gradle.kts").read_text()
 assert "android.permission.MANAGE_ONGOING_CALLS" not in manifest
 assert "android.intent.action.DIAL" not in manifest and "SenderDialerActivity" not in manifest
 assert not (ROOT / "android/app/src/main/java/app/ezcall/android/SenderDialerActivity.kt").exists()
