@@ -536,10 +536,10 @@ internal object AdbRecovery {
         if (!ready) {
             runCatching {
                 LocalAdb.shell(context,
-                    "settings put global development_settings_enabled $originalDev; " +
-                        "settings put global adb_enabled $originalAdb; " +
-                        (if (originalWrite) "" else "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
-                        "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default",
+                    (if (originalWrite) "" else "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
+                        "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default; " +
+                        "settings put global development_settings_enabled $originalDev; " +
+                        "settings put global adb_enabled $originalAdb",
                     connectPort)
             }
             throw IOException("Local ADB port 5555 did not become available. Wireless Debugging is still required.")
