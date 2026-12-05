@@ -136,6 +136,12 @@ internal object AdbRecovery {
 
     fun ensureEnabled(context: Context) {
         if (!isEnabled(context)) return
+        if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) !=
+            PackageManager.PERMISSION_GRANTED) {
+            prefs(context).edit().putBoolean(ENABLED, false).apply()
+            Log.w("SimBridgeAdb", "ADB recovery disabled because WRITE_SECURE_SETTINGS was revoked")
+            return
+        }
         try {
             val resolver = context.contentResolver
             if (Settings.Global.getInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 1) {
