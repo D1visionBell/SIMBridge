@@ -1,43 +1,29 @@
-# Upstream base: Tether 1.3.3
+# Supplemental source: Tether 1.3.3
 
-SIMBridge's new development line is based on the upstream source release
-[amirwmr/tether v1.3.3](https://github.com/amirwmr/tether/tree/v1.3.3).
+Tether is **not** the primary SIMBridge foundation anymore. The primary foundation is pinned EZcall, documented in [UPSTREAM_EZCALL.md](UPSTREAM_EZCALL.md).
 
-- Upstream repository: https://github.com/amirwmr/tether
+- Supplemental repository: https://github.com/amirwmr/tether
 - Pinned ref: `v1.3.3`
-- Upstream license: MIT (see upstream `LICENSE`)
-- Upstream source is checked out by the baseline workflow; it is not copied into
-  this repository yet.
-- Do not remove upstream copyright/license notices when source files are
-  imported or modified.
-- Review licenses of bundled libraries and assets independently before
-  redistribution.
+- Submodule path: `upstream/tether`
+- License: MIT (retain upstream license and notices).
 
-The migration branch deliberately keeps the previous SIMBridge implementation
-on `main`. All Tether-based work is isolated on
-`simbridge/tether-1.3.3-migration` until the new Android and iOS builds pass
-the device acceptance tests.
+## What we may reuse from Tether
 
-## Product requirements
+Review and selectively integrate only features that are absent or need a different implementation in EZcall:
 
-1. Preserve Tether's existing SMS, contacts, call UI, CallKit, Bluetooth LE,
-   Opus audio and CarPlay-related iOS integration where technically possible.
-2. Do not request or hold Android's `ROLE_DIALER`; Samsung Phone remains the
-   default dialer.
-3. Use a one-time, user-approved provisioning flow for the Android call
-   companion and shell audio helper, then operate over Bluetooth at runtime.
-4. Keep phone-to-phone data and audio on Bluetooth; Wi-Fi must not be a
-   runtime transport requirement.
-5. Keep the existing Tether pairing/encryption model unless a documented
-   security review requires a change.
+1. Non-UI Android Call Companion / Telecom path so Samsung Phone remains the default dialer.
+2. Telecom companion eligibility and AppOps reconciliation, including recovery after Telecom process restart.
+3. iOS CarPlay integration and call audio route handling where compatible with EZcall.
+4. Any tested call lifecycle, audio diagnostics or reliability improvements that outperform the EZcall implementation.
 
-## Important implementation boundary
+Do not replace EZcall's BLE protocol, pairing, sync or iOS app wholesale with Tether. Do not copy a Tether feature until its API/permission requirements and Android 17 Samsung behavior are verified.
 
-A one-time ADB pairing does not itself make the shell helper persistent.
-Persistence across turning Developer Options off, Wireless debugging off,
-process death, and device reboot must be tested separately. The A54's
-Samsung-specific `adbd` restart behavior is a known risk.
+## SIMBridge constraints
 
-No release APK or IPA should be labelled SIMBridge until the package/bundle
-identity, branding, update/signing configuration, permissions, and protocol
-compatibility have been deliberately migrated.
+- Never request Android `ROLE_DIALER`.
+- Never expose an Android `ACTION_DIAL` activity or `IN_CALL_SERVICE_UI` replacement.
+- Wireless Debugging may be used for one-time, user-approved provisioning.
+- Runtime phone-to-phone transport remains BLE; Wi-Fi must not be required for audio.
+- Preserve upstream notices and test licenses independently.
+
+The Tether submodule is retained as a technical reference and source of selected patches, not as the product base.
