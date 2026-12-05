@@ -207,6 +207,12 @@ swift = sub_once(
     "",
     "remove AutoFill extension controller",
 )
+swift = sub_once(
+    swift,
+    r'(?ms)^private struct RequiredUpdateView: View \{.*\Z',
+    "",
+    "remove TestFlight-only forced update screen",
+)
 if any(token in swift for token in (
     "TestFlight", "IOSUpdatePolicy.testFlightURL", "PhoneToolsView(",
     "PasscodeAutoFillPermission", "openDefaultMessageIfReady",
