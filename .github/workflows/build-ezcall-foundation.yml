@@ -85,6 +85,10 @@ jobs:
         working-directory: upstream/ezcall
         run: swift ios/Checks/CallRoutingCheck.swift
 
+      - name: Validate iOS BLE-only call audio
+        working-directory: upstream/ezcall
+        run: swift ios/Checks/CallAudioBleOnlyCheck.swift
+
       - name: Validate iOS update-policy parser
         working-directory: upstream/ezcall
         run: |
