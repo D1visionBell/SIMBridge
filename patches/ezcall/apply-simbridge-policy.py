@@ -130,13 +130,14 @@ main = once(
                 if (display.canStart) setupAudio() else showWirelessInstructions()
             })
             if (display.paired) {
-                lateinit var recoveryRow: SettingsRow
-                recoveryRow = settingsRow(R.drawable.ic_link, getString(R.string.s_adb_recovery_name),
+                var recoveryRow: SettingsRow? = null
+                val row = settingsRow(R.drawable.ic_link, getString(R.string.s_adb_recovery_name),
                     getString(if (AdbRecovery.isEnabled(this)) R.string.s_adb_recovery_enabled
                         else R.string.s_adb_recovery_detail), enabled = !display.busy) {
-                    showAdbRecoveryDialog(recoveryRow)
+                    recoveryRow?.let { showAdbRecoveryDialog(it) }
                 }
-                rows.add(recoveryRow)
+                recoveryRow = row
+                rows.add(row)
             }
 ''',
     "opt-in ADB recovery settings row",
