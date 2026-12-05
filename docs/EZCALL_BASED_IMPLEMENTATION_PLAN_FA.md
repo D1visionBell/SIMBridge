@@ -73,7 +73,7 @@ iTell فقط معیار کیفیت و رفتار محصول است؛ سورس، 
 
 ### مرحله 4 — iOS
 - استفاده از RelayWire، BLE، CallAudio، CallKit و رابط SwiftUI از EZcall.
-- برای IPA مخصوص Apple Personal Team، targetهای Widget و AutoFill از اپ اصلی جدا می‌شوند و entitlementهای App Groups، Siri، Default Calling/Messaging و Credential Provider اعمال نمی‌شوند؛ CallKit و BLE در اپ اصلی حفظ می‌شوند.
+- برای IPA مخصوص Sideloadly، targetهای Widget و AutoFill از اپ اصلی جدا می‌شوند و entitlementهای App Groups، Default Calling/Messaging و Credential Provider اعمال نمی‌شوند؛ Siri shortcut و entitlement آن فعلاً حفظ شده‌اند، اما سازگاری آن با Apple Personal Team باید در مرحلهٔ امضای واقعی بررسی شود. اگر پروفایل رایگان Siri را نپذیرد، این قابلیت اختیاری را بدون تأثیر بر CallKit و BLE غیرفعال می‌کنیم.
 - اعمال Bundle ID و برند SIMBridge.
 - حذف capabilityها و entitlementهایی که با Apple Personal Team/Sideloadly ناسازگارند؛ فقط پس از بررسی هر entitlement و اثرش.
 - حفظ background reconnect و بررسی واقعی روی iOS هدف.
