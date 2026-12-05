@@ -481,6 +481,7 @@ internal object AdbRecovery {
     private const val ENABLED = "enabled"
     private const val ORIGINAL_ADB = "original_adb_enabled"
     private const val ORIGINAL_DEV = "original_development_settings_enabled"
+    private const val ORIGINAL_TCP = "original_service_adb_tcp_port"
     private const val ORIGINAL_WRITE = "original_write_secure_settings"
     private const val EXPOSED = "external_bind"
     private const val PORT = 5555
@@ -500,6 +501,8 @@ internal object AdbRecovery {
         val originalDev = Settings.Global.getInt(
             context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0
         )
+        val originalTcp = LocalAdb.shell(context, "getprop service.adb.tcp.port", connectPort)
+            .substringBefore("__exit:").trim().ifBlank { "-1" }
         val originalWrite = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
             PackageManager.PERMISSION_GRANTED
 
@@ -539,7 +542,8 @@ internal object AdbRecovery {
                     (if (originalWrite) "" else "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
                         "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default; " +
                         "settings put global development_settings_enabled $originalDev; " +
-                        "settings put global adb_enabled $originalAdb",
+                        "settings put global adb_enabled $originalAdb; " +
+                        "setprop service.adb.tcp.port $originalTcp",
                     connectPort)
             }
             throw IOException("Local ADB port 5555 did not become available. Wireless Debugging is still required.")
@@ -553,6 +557,7 @@ internal object AdbRecovery {
             .putBoolean(ENABLED, true)
             .putInt(ORIGINAL_ADB, originalAdb)
             .putInt(ORIGINAL_DEV, originalDev)
+            .putString(ORIGINAL_TCP, originalTcp)
             .putBoolean(ORIGINAL_WRITE, originalWrite)
             .putBoolean(EXPOSED, exposed)
             .apply()
@@ -564,6 +569,7 @@ internal object AdbRecovery {
         val p = prefs(context)
         val originalAdb = p.getInt(ORIGINAL_ADB, 0)
         val originalDev = p.getInt(ORIGINAL_DEV, 0)
+        val originalTcp = p.getString(ORIGINAL_TCP, "-1") ?: "-1"
         val originalWrite = p.getBoolean(ORIGINAL_WRITE, false)
         val packageName = context.packageName
         val cleanup = (if (originalWrite) "" else
@@ -571,7 +577,7 @@ internal object AdbRecovery {
             "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default; " +
             "settings put global development_settings_enabled $originalDev; " +
             "settings put global adb_enabled $originalAdb; " +
-            if (originalAdb == 1) "setprop service.adb.tcp.port -1" else "true"
+            "setprop service.adb.tcp.port $originalTcp"
         runCatching { LocalAdb.shell(context, cleanup, connectPort) }
             .onFailure {
                 try {
