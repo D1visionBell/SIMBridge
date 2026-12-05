@@ -60,7 +60,7 @@ swift = swift.replace('    @AppStorage("ezcall.minimumSupportedBuild") private v
 
 swift = sub_once(
     swift,
-    r'^    private var windowContent: some View \{.*?(?=^    private var availableContent: some View \{)',
+    r'^    private var windowContent: some View \{.*?(?=^    private var updateRequired: Bool \{)',
     '    private var windowContent: some View { availableContent }\n\n',
     "remove forced TestFlight update gate",
 )
