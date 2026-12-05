@@ -1,6 +1,6 @@
 # iTell audio evidence
 
-The iTell 1.7.52 APK was uploaded and statically analyzed in earlier project work on 2026-12-03. The original binary is not available in the current turn for fresh inspection; details below are carried forward from that prior static-analysis report. Full findings and uncertainty notes are in ITELL_1_7_52_REVERSE_ENGINEERING.md.
+The iTell 1.7.52 APK was uploaded on 2026-12-03 and materialized from the user's Library for this session. Its DEX strings/method references were inspected directly; full Java decompilation was not available. The details below combine those static findings with the saved A54 live-call log. Full uncertainty notes are in ITELL_1_7_52_REVERSE_ENGINEERING.md.
 
 ## Exact iTell 1.7.52 APK
 
