@@ -20,6 +20,8 @@ EZcall پایهٔ محصول است. Tether فقط وقتی وارد SIMBridge �
 
 EZcall فعلاً برای کنترل تماس از InCallService وابسته به ROLE_DIALER و UI تماس خودش استفاده می‌کند. این با الزام SIMBridge ناسازگار است.
 
+مسیر رسمی Android از طریق CompanionDeviceManager می‌تواند `MANAGE_ONGOING_CALLS` را به companion app یک دستگاه پوشیدنی بدهد؛ پروفایل‌های Watch و Glasses قابلیت مدیریت تماس دارند. اما iPhone در این پروژه یک گوشی هوشمند است، نه ساعت یا عینک. بنابراین SIMBridge نباید iPhone را به‌اشتباه با پروفایل Watch/Glasses ثبت کند. این مسیر برای pairing عمومی BLE مفید است، ولی فعلاً مبنای اعطای دسترسی تماس SIMBridge نیست.
+
 از Tether برای طراحی مسیر جایگزین استفاده می‌کنیم:
 - مجوز normal با نام CALL_COMPANION_APP در Manifest
 - بررسی دسترسی MANAGE_ONGOING_CALLS از TelecomManager
