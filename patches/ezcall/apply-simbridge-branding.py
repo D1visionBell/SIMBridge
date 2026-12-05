@@ -64,7 +64,7 @@ def main():
         aidl_root = ANDROID / "app/src/main/aidl"
         if aidl_root.exists():
             for aidl in list(aidl_root.rglob("*.aidl")):
-                match = re.search(r"^\\s*package\\s+([A-Za-z0-9_.]+)\\s*;", aidl.read_text(encoding="utf-8"), re.M)
+                match = re.search(r"^\s*package\s+([A-Za-z0-9_.]+)\s*;", aidl.read_text(encoding="utf-8"), re.M)
                 if match:
                     target = aidl_root / Path(*match.group(1).split(".")) / aidl.name
                     if target != aidl:
