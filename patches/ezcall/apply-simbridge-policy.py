@@ -284,6 +284,18 @@ internal object CallCompanionProvisioning {
 }
 """)
 
+# SIMBridge Android application identity and installable package name.
+APP_BUILD = ROOT / "android/app/build.gradle.kts"
+build = APP_BUILD.read_text()
+build = once(build, 'applicationId = "app.ezcall.android"', 'applicationId = "com.simbridge.gateway"',
+             "Android application ID")
+build = once(build, 'versionCode = 62', 'versionCode = 21', "Android version code")
+build = once(build, 'versionName = "0.1.60"', 'versionName = "0.1.21"', "Android version name")
+APP_BUILD.write_text(build)
+manifest = once(MANIFEST.read_text(), 'android:label="@string/s_sender_name"',
+                'android:label="SIMBridge"', "Android launcher label")
+MANIFEST.write_text(manifest)
+
 # Static policy assertions used by CI after this script has run.
 manifest = MANIFEST.read_text()
 main = MAIN.read_text()
