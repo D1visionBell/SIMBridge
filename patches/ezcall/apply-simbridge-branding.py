@@ -107,7 +107,7 @@ def main():
         s = re.sub(r'android:label="[^"]+"', 'android:label="SIMBridge"', s, count=1)
         s = re.sub(r'android:icon="[^"]+"', 'android:icon="@mipmap/simbridge_launcher"', s, count=1)
         if 'android:icon=' not in s:
-            s = s.replace('<application\\n', '<application\\n        android:icon="@mipmap/simbridge_launcher"\\n')
+            s = s.replace('<application\n', '<application\n        android:icon="@mipmap/simbridge_launcher"\n')
         s = re.sub(r'android:roundIcon="[^"]+"', 'android:roundIcon="@mipmap/simbridge_launcher"', s, count=1)
         manifest.write_text(s, encoding="utf-8")
         android_icons(NATIVE_ANDROID / "app/src/main/res")
@@ -119,19 +119,19 @@ def main():
         (iconset / "Contents.json").write_text(json.dumps({
             "images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],
             "info":{"author":"xcode","version":1}
-        }, indent=2) + "\\n", encoding="utf-8")
+        }, indent=2) + "\n", encoding="utf-8")
         pbx = NATIVE_IOS / "SimBridge.xcodeproj/project.pbxproj"
         if pbx.exists():
             s = pbx.read_text(encoding="utf-8")
             if "Assets.xcassets" not in s:
                 s = s.replace(
                     'A00000000000000000000046 /* BLEPairingManager.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEPairingManager.swift; sourceTree = "<group>"; };',
-                    'A00000000000000000000046 /* BLEPairingManager.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEPairingManager.swift; sourceTree = "<group>"; };\\n    A00000000000000000000047 /* Assets.xcassets */ = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };'
+                    'A00000000000000000000046 /* BLEPairingManager.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEPairingManager.swift; sourceTree = "<group>"; };\n    A00000000000000000000047 /* Assets.xcassets */ = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };'
                 )
                 s = s.replace('A00000000000000000000046,); path = SimBridge;', 'A00000000000000000000046, A00000000000000000000047,); path = SimBridge;')
-                s = s.replace('A00000000000000000000065,); runOnlyForDeploymentPostprocessing', 'A00000000000000000000065, A00000000000000000000066,); runOnlyForDeploymentPostprocessing')
+                s = s.replace('A00000000000000000000080 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ();', 'A00000000000000000000080 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000066,);')
                 s = s.replace('A00000000000000000000065 = { isa = PBXBuildFile; fileRef = A00000000000000000000046; };',
-                    'A00000000000000000000065 = { isa = PBXBuildFile; fileRef = A00000000000000000000046; };\\n    A00000000000000000000066 = { isa = PBXBuildFile; fileRef = A00000000000000000000047; };')
+                    'A00000000000000000000065 = { isa = PBXBuildFile; fileRef = A00000000000000000000046; };\n    A00000000000000000000066 = { isa = PBXBuildFile; fileRef = A00000000000000000000047; };')
             s = s.replace('MARKETING_VERSION = 0.1.24;', 'ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; MARKETING_VERSION = 0.1.24;')
             pbx.write_text(s, encoding="utf-8")
     print("SIMBridge branding applied to upstream and native Android/iOS app targets.")
