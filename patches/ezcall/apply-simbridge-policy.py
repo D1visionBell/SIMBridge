@@ -380,8 +380,8 @@ internal object AdbRecovery {
     fun isEnabled(context: Context) = prefs(context).getBoolean(ENABLED, false)
     fun isExposed(context: Context) = prefs(context).getBoolean(EXPOSED, false)
 
-    fun enable(context: Context, connectPort: Int? = null): String {
-        if (isEnabled(context)) return status(context)
+    fun enable(context: Context, connectPort: Int? = null): Boolean {
+        if (isEnabled(context)) return isExposed(context)
         val packageName = context.packageName
         val originalAdb = Settings.Global.getInt(
             context.contentResolver, Settings.Global.ADB_ENABLED, 0
@@ -445,11 +445,11 @@ internal object AdbRecovery {
             .putBoolean(ORIGINAL_WRITE, originalWrite)
             .putBoolean(EXPOSED, exposed)
             .apply()
-        return status(context)
+        return exposed
     }
 
-    fun disable(context: Context, connectPort: Int? = null): String {
-        if (!isEnabled(context)) return "ADB recovery is already disabled."
+    fun disable(context: Context, connectPort: Int? = null) {
+        if (!isEnabled(context)) return
         val p = prefs(context)
         val originalAdb = p.getInt(ORIGINAL_ADB, 0)
         val originalDev = p.getInt(ORIGINAL_DEV, 0)
@@ -464,8 +464,6 @@ internal object AdbRecovery {
             Log.w("SimBridgeAdb", "Could not restore the original ADB settings", error)
         }
         p.edit().putBoolean(ENABLED, false).putBoolean(EXPOSED, false).apply()
-        return "ADB keep-alive disabled and the original Developer options/ADB state was restored. " +
-            "The WRITE_SECURE_SETTINGS grant remains until SIMBridge is uninstalled or revoked."
     }
 
     fun onBoot(context: Context) = ensureEnabled(context)
@@ -484,11 +482,6 @@ internal object AdbRecovery {
             Log.w("SimBridgeAdb", "ADB keep-alive permission is missing", error)
         }
     }
-
-    private fun status(context: Context) =
-        if (isExposed(context))
-            "ADB recovery enabled on port 5555. Warning: the port listens on all interfaces; use only trusted networks."
-        else "ADB recovery enabled through local port 5555."
 
     private fun requireSuccess(output: String, action: String) {
         if (!output.contains("__exit:0")) throw IOException("$action failed: $output")
