@@ -129,7 +129,7 @@ main = once(
                 enabled = !display.busy) {
                 if (display.canStart) setupAudio() else showWirelessInstructions()
             })
-            if (display.paired) {
+            if (display.paired || AdbRecovery.isEnabled(this)) {
                 var recoveryRow: SettingsRow? = null
                 val row = settingsRow(R.drawable.ic_bluetooth, getString(R.string.s_adb_recovery_name),
                     getString(if (AdbRecovery.isEnabled(this)) R.string.s_adb_recovery_enabled
