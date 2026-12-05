@@ -59,12 +59,24 @@ def main():
         s = s.replace('versionCode = 21', 'versionCode = 22').replace('versionName = "0.1.21"', 'versionName = "0.1.22"')
         gradle.write_text(s, encoding="utf-8")
         android_icons(ANDROID / "app/src/main/res")
+    if ANDROID.exists():
+        # AIDL requires the physical path to match its declared Java package.
+        aidl_root = ANDROID / "app/src/main/aidl"
+        if aidl_root.exists():
+            for aidl in list(aidl_root.rglob("*.aidl")):
+                match = re.search(r"^\\s*package\\s+([A-Za-z0-9_.]+)\\s*;", aidl.read_text(encoding="utf-8"), re.M)
+                if match:
+                    target = aidl_root / Path(*match.group(1).split(".")) / aidl.name
+                    if target != aidl:
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        aidl.replace(target)
     if IOS.exists():
         replace_branding(IOS)
-        # Keep Xcode's project paths synchronized with the branded source-file names.
+        # Keep Xcode's project paths synchronized with every branded source filename.
         for p in sorted(IOS.rglob("*"), key=lambda x: len(x.parts), reverse=True):
-            if p.name and "Ezcall" in p.name:
-                p.rename(p.with_name(p.name.replace("Ezcall", "SIMBridge")))
+            if p.name and ("Ezcall" in p.name or "EasyCall" in p.name):
+                new_name = p.name.replace("Ezcall", "SIMBridge").replace("EasyCall", "SIMBridge")
+                p.rename(p.with_name(new_name))
         assets = IOS / "ezcall/Assets.xcassets"
         iconset = assets / "SIMBridgeAppIcon.appiconset"
         iconset.mkdir(parents=True, exist_ok=True)
