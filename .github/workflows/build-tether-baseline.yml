@@ -8,6 +8,8 @@ on:
       - '.github/workflows/build-tether-baseline.yml'
       - 'UPSTREAM_TETHER.md'
       - 'docs/SIMBRIDGE_TETHER_MIGRATION_FA.md'
+      - 'docs/EZCALL_EVALUATION_AND_SIMBRIDGE_ROADMAP_FA.md'
+      - 'docs/SIMBRIDGE_IPA_SIDELOADLY_FA.md'
       - 'patches/tether/**'
   workflow_dispatch:
 
