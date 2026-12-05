@@ -537,7 +537,7 @@ internal object AdbRecovery {
                 LocalAdb.shell(context,
                     "settings put global development_settings_enabled $originalDev; " +
                         "settings put global adb_enabled $originalAdb; " +
-                        "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; " +
+                        (if (originalWrite) "" else "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
                         "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default",
                     connectPort)
             }
@@ -563,16 +563,24 @@ internal object AdbRecovery {
         val p = prefs(context)
         val originalAdb = p.getInt(ORIGINAL_ADB, 0)
         val originalDev = p.getInt(ORIGINAL_DEV, 0)
-        if (originalAdb == 1) {
-            runCatching { LocalAdb.shell(context, "setprop service.adb.tcp.port -1", connectPort) }
-        }
-        try {
-            Settings.Global.putInt(context.contentResolver,
-                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, originalDev)
-            Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, originalAdb)
-        } catch (error: SecurityException) {
-            Log.w("SimBridgeAdb", "Could not restore the original ADB settings", error)
-        }
+        val originalWrite = p.getBoolean(ORIGINAL_WRITE, false)
+        val packageName = context.packageName
+        val cleanup = (if (originalWrite) "" else
+            "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
+            "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default; " +
+            "settings put global development_settings_enabled $originalDev; " +
+            "settings put global adb_enabled $originalAdb; " +
+            if (originalAdb == 1) "setprop service.adb.tcp.port -1" else "true"
+        runCatching { LocalAdb.shell(context, cleanup, connectPort) }
+            .onFailure {
+                try {
+                    Settings.Global.putInt(context.contentResolver,
+                        Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, originalDev)
+                    Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, originalAdb)
+                } catch (error: SecurityException) {
+                    Log.w("SimBridgeAdb", "Could not restore the original ADB settings", error)
+                }
+            }
         p.edit().putBoolean(ENABLED, false).putBoolean(EXPOSED, false).apply()
     }
 
