@@ -38,6 +38,12 @@ manifest, ui_meta = re.subn(
     manifest,
     count=1,
 )
+manifest = once(
+    manifest,
+    '        <activity android:name=".SenderDialerActivity" android:exported="false" />',
+    "",
+    "remove Android replacement call activity",
+)
 if ui_meta != 1:
     raise SystemExit(f"IN_CALL_SERVICE_UI removal: expected one metadata element, found {ui_meta}")
 manifest = once(
@@ -48,7 +54,7 @@ manifest = once(
     "CALL_COMPANION_APP permission",
 )
 ET.fromstring(manifest)
-if "android.intent.action.DIAL" in manifest or "IN_CALL_SERVICE_UI" in manifest:
+if "android.intent.action.DIAL" in manifest or "IN_CALL_SERVICE_UI" in manifest or "SenderDialerActivity" in manifest:
     raise SystemExit("Android manifest still exposes dialer or in-call UI")
 MANIFEST.write_text(manifest)
 
@@ -157,6 +163,25 @@ RELAY = ROOT / "android/app/src/main/java/app/ezcall/android/RelayService.kt"
 relay = RELAY.read_text()
 relay = once(
     relay,
+    '''        val target = if (control == null) {
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        } else {
+            Intent(this, SenderDialerActivity::class.java).setAction(SenderDialerActivity.SHOW_RELAY_CALL)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+''',
+    '''        // SIMBridge keeps Samsung Phone as the only on-device call UI.
+        val target = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+''',
+    "remove replacement call UI from relay notification",
+)
+relay = once(
+    relay,
+    '''                    closeLanAudio()
+relay = RELAY.read_text()
+relay = once(
+    relay,
     '''                    closeLanAudio()
                     if (audioRouteV2 && transport?.supportsLanAudio() == true) {
                         lanAudio = LanAudio.listen(this@RelayService, key, onAudio = { path, packet ->
@@ -192,7 +217,7 @@ relay = once(
     '''            lanPcm = false)''',
     "force BLE PCM framing",
 )
-if "LanAudio.listen" in relay or "lanPcm = audioRouteV2" in relay:
+if "LanAudio.listen" in relay or "lanPcm = audioRouteV2" in relay or "SenderDialerActivity" in relay:
     raise SystemExit("Android relay still enables LAN media")
 RELAY.write_text(relay)
 
@@ -302,14 +327,14 @@ main = MAIN.read_text()
 incall = INCALL.read_text()
 assert "android.permission.CALL_COMPANION_APP" in manifest
 assert "android.permission.MANAGE_ONGOING_CALLS" not in manifest
-assert "android.intent.action.DIAL" not in manifest
+assert "android.intent.action.DIAL" not in manifest and "SenderDialerActivity" not in manifest
 assert "IN_CALL_SERVICE_UI" not in manifest
 assert "ROLE_DIALER" not in main and "requestPhoneRole" not in main
 assert "ROLE_DIALER" not in incall and "SenderDialerActivity" not in incall
 assert "CallCompanionAccess.isEnabled(context)" in incall
 relay = RELAY.read_text()
 ios = IOS_RELAY.read_text()
-assert "LanAudio.listen" not in relay and "lanPcm = false" in relay
+assert "LanAudio.listen" not in relay and "lanPcm = false" in relay and "SenderDialerActivity" not in relay
 assert "let lanPCM = false" in ios and "lanAudio = LanAudio(" not in ios
 assert "MANAGE_ONGOING_CALLS allow" in (ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").read_text()
 print("SIMBridge EZcall policy overlay applied and verified")
