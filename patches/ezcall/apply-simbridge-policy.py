@@ -646,59 +646,10 @@ call_audio = once(
 CALL_AUDIO.write_text(call_audio)
 
 # Add the Call Companion eligibility and shell provisioner.
-(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionAccess.kt").write_text("""package app.ezcall.android
-
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
-import android.telecom.TelecomManager
-
-/** Eligibility check for the non-UI Call Companion path; it never requests ROLE_DIALER. */
-internal object CallCompanionAccess {
-    fun isEnabled(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        if (context.checkSelfPermission(Manifest.permission.CALL_COMPANION_APP) != PackageManager.PERMISSION_GRANTED) {
-            return false
-        }
-        return runCatching {
-            context.getSystemService(TelecomManager::class.java).hasManageOngoingCallsPermission()
-        }.getOrDefault(false)
-    }
-}
-""")
+(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionAccess.kt").write_text((ROOT / "patches/ezcall/CallCompanionAccess.kt").read_text())
 
 # MANAGE_ONGOING_CALLS is a shell AppOp only, not a manifest permission.
-(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").write_text("""package app.ezcall.android
-
-import android.content.Context
-import java.io.IOException
-
-/** Shell-only Call Companion setup, guarded once per Android boot. */
-internal object CallCompanionProvisioning {
-    private const val PREFS = "simbridge_companion"
-    private const val BOOT_ID = "companion_boot_id"
-
-    fun provision(context: Context, connectPort: Int? = null): String {
-        val bootId = LocalAdb.shell(context, "cat /proc/sys/kernel/random/boot_id", connectPort).trim()
-        if (bootId.isBlank()) throw IOException("Could not read Android boot_id")
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString(BOOT_ID, null) == bootId) return "Call Companion already provisioned for this boot"
-
-        val pkg = context.packageName
-        fun run(command: String, label: String) {
-            val output = LocalAdb.shell(context, "$command 2>&1; echo __exit:\\$?", connectPort)
-            if (!output.contains("__exit:0")) throw IOException("$label failed: $output")
-        }
-        run("appops set $pkg MANAGE_ONGOING_CALLS allow", "MANAGE_ONGOING_CALLS AppOp")
-        run("cmd telecom add-or-remove-call-companion-app $pkg 1", "Telecom companion allowlist")
-        if (!prefs.edit().putString(BOOT_ID, bootId).commit()) {
-            throw IOException("Could not persist Call Companion boot marker")
-        }
-        return "SIMBridge Call Companion provisioned for boot $bootId"
-    }
-}
-""")
+(ROOT / "android/app/src/main/java/app/ezcall/android/CallCompanionProvisioning.kt").write_text((ROOT / "patches/ezcall/CallCompanionProvisioning.kt").read_text())
 
 # SIMBridge Android application identity and installable package name.
 APP_BUILD = ROOT / "android/app/build.gradle.kts"
