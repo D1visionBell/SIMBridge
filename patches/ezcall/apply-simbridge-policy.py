@@ -598,6 +598,160 @@ if ("LanAudio.listen(" in RELAY_BLE or "lanPcm = audioRouteV2" in RELAY_BLE
     raise SystemExit("SIMBridge BLE-only audio invariant failed in RelayService")
 RELAY.write_text(RELAY_BLE)
 
+# Add lightweight 5-second Opus transport counters for A54/iTell A-B testing.
+CALL_AUDIO = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudio.kt"
+audio = CALL_AUDIO.read_text()
+audio = once(audio, "import android.os.SystemClock\n",
+    "import android.os.SystemClock\nimport android.util.Log\n", "CallAudio diagnostics Log import")
+audio = once(
+    audio,
+    '''        val expiredUplink = AtomicInteger()
+        var encoder: Opus.Encoder? = null''',
+    '''        val expiredUplink = AtomicInteger()
+        val txPackets = AtomicInteger()
+        val rxPackets = AtomicInteger()
+        val rxInjected = AtomicInteger()
+        val encodeErrors = AtomicInteger()
+        val decodeErrors = AtomicInteger()
+        val authFailures = AtomicInteger()
+        val invalidPackets = AtomicInteger()
+        val writeErrors = AtomicInteger()
+        @Volatile var lastStatsAt = SystemClock.elapsedRealtime()
+        var encoder: Opus.Encoder? = null''',
+    "CallAudio per-stream counters",
+)
+audio = once(
+    audio,
+    "    fun connect(launch: Boolean) = post { ensureLink(launch) }",
+    '''    private fun maybeReport(current: Stream) {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(current) {
+            if (now - current.lastStatsAt < 5_000L) return
+            current.lastStatsAt = now
+            Log.i("SimBridgeAudio",
+                "audio 5s [opus] tx=\${current.txPackets.get()} rx=\${current.rxPackets.get()} " +
+                    "injected=\${current.rxInjected.get()} encErr=\${current.encodeErrors.get()} " +
+                    "decErr=\${current.decodeErrors.get()} authErr=\${current.authFailures.get()} " +
+                    "invalid=\${current.invalidPackets.get()} expired=\${current.expiredUplink.get()} " +
+                    "writeErr=\${current.writeErrors.get()}")
+        }
+    }
+
+    fun connect(launch: Boolean) = post { ensureLink(launch) }''',
+    "CallAudio 5-second stats reporter",
+)
+audio = once(
+    audio,
+    '''        val raw = wifi && current.lanPcm
+        if (raw && packet.size != LanPcm.PACKET_BYTES) return
+        synchronized(current.seal) {
+            val payload = current.seal.open(packet) ?: return
+            val number = Wire.AudioSeal.sequence(packet)
+            current.uplink.record(number)
+            decoding.execute { decode(current, readiness, payload, receivedAt, number, raw) }
+        }''',
+    '''        val raw = wifi && current.lanPcm
+        if (raw && packet.size != LanPcm.PACKET_BYTES) {
+            current.invalidPackets.incrementAndGet()
+            maybeReport(current)
+            return
+        }
+        synchronized(current.seal) {
+            val payload = current.seal.open(packet)
+            if (payload == null) {
+                current.authFailures.incrementAndGet()
+                maybeReport(current)
+                return
+            }
+            current.rxPackets.incrementAndGet()
+            val number = Wire.AudioSeal.sequence(packet)
+            current.uplink.record(number)
+            decoding.execute { decode(current, readiness, payload, receivedAt, number, raw) }
+        }
+        maybeReport(current)''',
+    "CallAudio receive counters",
+)
+audio = once(
+    audio,
+    '''                val frames = runCatching { current.encoder?.encode(frame) }.getOrNull() ?: return
+                current.downlink.pack(frames)''',
+    '''                val frames = runCatching { current.encoder?.encode(frame) }.getOrNull() ?: run {
+                    current.encodeErrors.incrementAndGet()
+                    maybeReport(current)
+                    return
+                }
+                current.downlink.pack(frames)''',
+    "CallAudio Opus encode errors",
+)
+audio = once(
+    audio,
+    '''        for (packet in packets) events.onAudioPacket(current.attempt, readiness, current.seal.seal(packet), raw)''',
+    '''        for (packet in packets) {
+            events.onAudioPacket(current.attempt, readiness, current.seal.seal(packet), raw)
+            current.txPackets.incrementAndGet()
+            maybeReport(current)
+        }''',
+    "CallAudio transmitted packet counters",
+)
+audio = once(
+    audio,
+    '''            else {
+                current.receivedHalves.clear()
+                runCatching { current.decoder?.decode(payload) }.getOrNull()
+            }
+        } ?: return
+        val output = link?.output ?: return
+        synchronized(output) {
+            if (stream === current && current.activeReadiness == readiness && !current.uplinkExpired(receivedAt)) {
+                runCatching { AudioBridge.write(output, AudioBridge.PCM, AudioBridge.tagged(readiness, pcm)) }
+            }
+        }''',
+    '''            else {
+                current.receivedHalves.clear()
+                runCatching { current.decoder?.decode(payload) }.getOrNull().also {
+                    if (it == null) current.decodeErrors.incrementAndGet()
+                }
+            }
+        } ?: run {
+            maybeReport(current)
+            return
+        }
+        val output = link?.output ?: run {
+            current.writeErrors.incrementAndGet()
+            maybeReport(current)
+            return
+        }
+        synchronized(output) {
+            if (stream === current && current.activeReadiness == readiness && !current.uplinkExpired(receivedAt)) {
+                if (runCatching { AudioBridge.write(output, AudioBridge.PCM, AudioBridge.tagged(readiness, pcm)) }.isSuccess) {
+                    current.rxInjected.incrementAndGet()
+                } else {
+                    current.writeErrors.incrementAndGet()
+                }
+            }
+        }
+        maybeReport(current)''',
+    "CallAudio decode and helper-injection counters",
+)
+audio = once(
+    audio,
+    '''        events.onAudioStopped(current.attempt, reason, routeFailed,
+            "Call uplink RX: \${current.uplink.report(20)}, expired before helper=\${current.expiredUplink.get()}")''',
+    '''        Log.i("SimBridgeAudio",
+            "audio final [opus] tx=\${current.txPackets.get()} rx=\${current.rxPackets.get()} " +
+                "injected=\${current.rxInjected.get()} encErr=\${current.encodeErrors.get()} " +
+                "decErr=\${current.decodeErrors.get()} authErr=\${current.authFailures.get()} " +
+                "invalid=\${current.invalidPackets.get()} expired=\${current.expiredUplink.get()} " +
+                "writeErr=\${current.writeErrors.get()}")
+        events.onAudioStopped(current.attempt, reason, routeFailed,
+            "Call uplink RX: \${current.uplink.report(20)}, expired before helper=\${current.expiredUplink.get()}")''',
+    "CallAudio final stats",
+)
+CALL_AUDIO.write_text(audio)
+if "audio 5s [opus]" not in audio or "current.txPackets.incrementAndGet()" not in audio:
+    raise SystemExit("CallAudio diagnostics invariant failed")
+
+
 
 # On the tested Samsung A54 firmware, try the iTell-compatible redirect route first.
 # Keep the normal Telecom route as a one-time fallback; other devices retain EZcall defaults.
