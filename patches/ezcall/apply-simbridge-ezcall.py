@@ -30,6 +30,11 @@ g = once(g, 'versionName = "0.1.60"', 'versionName = "0.1.21"', "versionName")
 gp.write_text(g)
 ap = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudio.kt"
 ap.write_text(once(ap.read_text(), r'app\\.ezcall\\.android-', r'com\\.simbridge\\.gateway-', "root helper package path"))
+tp = ROOT / "android/app/src/test/java/app/ezcall/android/ShizukuAudioLauncherTest.kt"
+t = tp.read_text()
+t = once(t, 'val apk = "/data/app/~~app=/app.ezcall.android-abc==/base.apk"', 'val apk = "/data/app/~~app=/com.simbridge.gateway-abc==/base.apk"', "SIMBridge package path test fixture")
+t = once(t, 'apk.replace("ezcall", "another")', 'apk.replace("com.simbridge.gateway", "com.another.gateway")', "SIMBridge package rejection test")
+tp.write_text(t)
 
 mainp = ROOT / "android/app/src/main/java/app/ezcall/android/MainActivity.kt"
 main = mainp.read_text()
