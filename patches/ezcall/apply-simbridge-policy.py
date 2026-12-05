@@ -673,6 +673,12 @@ audio = once(
 )
 audio = once(
     audio,
+    "        if (current.uplinkExpired(receivedAt)) return\n",
+    "        if (current.uplinkExpired(receivedAt)) {\n            maybeReport(current)\n            return\n        }\n",
+    "CallAudio expired packet diagnostics",
+)
+audio = once(
+    audio,
     '''                val frames = runCatching { current.encoder?.encode(frame) }.getOrNull() ?: return
                 current.downlink.pack(frames)''',
     '''                val frames = runCatching { current.encoder?.encode(frame) }.getOrNull() ?: run {
