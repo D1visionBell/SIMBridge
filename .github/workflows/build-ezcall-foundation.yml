@@ -121,7 +121,7 @@ jobs:
             -scheme ezcall -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ezcall-derived" \
-            EZCALL_BUNDLE_IDENTIFIER=com.simbridge.ios \
+            EZCALL_BUNDLE_IDENTIFIER=app.xcall.relay \
             MARKETING_VERSION=0.1.22 CURRENT_PROJECT_VERSION=22 \
             CODE_SIGN_ENTITLEMENTS="$GITHUB_WORKSPACE/upstream/ezcall/ios/SimBridge.entitlements" CODE_SIGNING_ALLOWED=NO build
 
@@ -130,7 +130,7 @@ jobs:
           set -euo pipefail
           app="$RUNNER_TEMP/ezcall-derived/Build/Products/Release-iphoneos/ezcall.app"
           test -d "$app"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.simbridge.ios
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = app.xcall.relay
           test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = SIMBridge
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 0.1.22
           test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 22
