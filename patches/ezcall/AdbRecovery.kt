@@ -14,6 +14,7 @@ internal object AdbRecovery {
     private const val ORIGINAL_DEV = "original_development_settings_enabled"
     private const val ORIGINAL_TCP = "original_service_adb_tcp_port"
     private const val ORIGINAL_WRITE = "original_write_secure_settings"
+    private const val ORIGINAL_APP_OP = "original_access_restricted_settings_appop"
     private const val EXPOSED = "external_bind"
     private const val PORT = 5555
 
@@ -34,6 +35,13 @@ internal object AdbRecovery {
         )
         val originalTcp = checkedShell(context, "getprop service.adb.tcp.port", connectPort)
             .substringBefore("__exit:").trim().ifBlank { "-1" }
+        val originalAppOp = runCatching {
+            val output = checkedShell(context,
+                "cmd appops get $packageName ACCESS_RESTRICTED_SETTINGS", connectPort)
+                .substringBefore("__exit:")
+            Regex("ACCESS_RESTRICTED_SETTINGS:\\s*(allow|ignore|deny|default|foreground|errored)")
+                .find(output)?.groupValues?.get(1)
+        }.getOrNull() ?: "default"
         val originalWrite = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
             PackageManager.PERMISSION_GRANTED
 
@@ -87,13 +95,14 @@ internal object AdbRecovery {
                 .putInt(ORIGINAL_DEV, originalDev)
                 .putString(ORIGINAL_TCP, originalTcp)
                 .putBoolean(ORIGINAL_WRITE, originalWrite)
+                .putString(ORIGINAL_APP_OP, originalAppOp)
                 .putBoolean(EXPOSED, exposed)
                 .apply()
             return exposed
         } catch (error: Exception) {
             val cleanup = (if (originalWrite) "" else
                 "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
-                "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default; " +
+                "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS $originalAppOp; " +
                 "settings put global development_settings_enabled $originalDev; " +
                 "settings put global adb_enabled $originalAdb; " +
                 "setprop service.adb.tcp.port $originalTcp"
@@ -112,6 +121,7 @@ internal object AdbRecovery {
         val originalDev = p.getInt(ORIGINAL_DEV, 0)
         val originalTcp = p.getString(ORIGINAL_TCP, "-1") ?: "-1"
         val originalWrite = p.getBoolean(ORIGINAL_WRITE, false)
+        val originalAppOp = p.getString(ORIGINAL_APP_OP, "default") ?: "default"
         val packageName = context.packageName
         val cleanup = (if (originalWrite) "" else
             "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
