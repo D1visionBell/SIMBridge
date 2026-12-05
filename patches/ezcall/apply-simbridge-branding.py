@@ -102,6 +102,7 @@ def main():
     # actual app targets too; patching only the upstream EZcall tree leaves the
     # installed Android launcher icon and iOS app icon untouched.
     if NATIVE_ANDROID.exists():
+        replace_branding(NATIVE_ANDROID)
         manifest = NATIVE_ANDROID / "app/src/main/AndroidManifest.xml"
         s = manifest.read_text(encoding="utf-8")
         s = re.sub(r'android:label="[^"]+"', 'android:label="SIMBridge"', s, count=1)
@@ -112,6 +113,7 @@ def main():
         manifest.write_text(s, encoding="utf-8")
         android_icons(NATIVE_ANDROID / "app/src/main/res")
     if NATIVE_IOS.exists():
+        replace_branding(NATIVE_IOS)
         assets = NATIVE_IOS / "SimBridge/Assets.xcassets"
         iconset = assets / "AppIcon.appiconset"
         iconset.mkdir(parents=True, exist_ok=True)
