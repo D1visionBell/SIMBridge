@@ -34,11 +34,15 @@ Pinned Tether source currently uses:
 
 These differences are concrete A/B candidates. Do not blindly switch the Samsung default: test the full capture/injection/mode combination because individual attributes can interact with Samsung's audio policy.
 
-## Current SIMBridge patch status
+## EZcall primary baseline and Tether experimental status
 
-The current migration overlay now selects `VOICE_DOWNLINK` first on Samsung devices (with the original interception and other capture methods retained as fallbacks). On Android 14+, it also tries an iTell-compatible `AudioTrack` using `USAGE_CALL_ASSISTANT` and `FLAG_CALL_REDIRECTION`, with a preferred telephony output device. This path is accepted only when Android reports `TYPE_TELEPHONY`; otherwise it is released and the existing injection methods are tried. Non-Samsung routing remains unchanged.
+The EZcall primary source uses 48 kHz mono Opus with 20 ms frames (960 samples). Android uses MediaCodec and derives the target bitrate from the available BLE payload limit, capped at 56 kbit/s; it prefers CBR when the codec supports it. iOS uses AVAudioConverter with a 48 kHz mono Opus stream. These are upstream defaults, not proven to be better than iTell.
 
-This is a guarded compatibility experiment, not yet proof of audio parity. SIMBridge deliberately does not enable `MODE_CALL_REDIRECT` on Samsung by default because Tether's prior A54/A73 testing documented downlink regressions in that mode. It also does not copy iTell's call-volume or microphone-state side effects.
+SIMBridge disables EZcall's optional LAN/Wi-Fi media route. All call media is intended to travel over its BLE audio characteristics. The 48 kHz/20 ms Opus profile therefore needs to be evaluated against the actual negotiated BLE MTU and packet cadence.
+
+The VOICE_DOWNLINK + CALL_ASSISTANT AudioTrack changes described above belong to the separate Tether migration experiment. They are not active in the EZcall mainline overlay. They may be ported only as isolated A/B candidates after the EZcall BLE-only baseline is measured on the A54. The Tether experiment avoids enabling MODE_CALL_REDIRECT by default because prior A54/A73 testing documented downlink regressions. It also does not copy iTell's call-volume or microphone-state side effects.
+
+The current EZcall-based branch has not yet been tested on the A54. This section is a measurement plan, not a claim of audio parity.
 
 ## Implementation and measurement sequence
 
