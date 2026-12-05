@@ -520,7 +520,7 @@ RELAY_ADB = once(
                 (AdbRecovery.isEnabled(this@RelayService) || LocalAdb.hasVerifiedSetup(this@RelayService))) {
                 companionExecutor.execute {
                     runCatching { CallCompanionProvisioning.provision(this@RelayService) }
-                        .onFailure { Log.i("SimBridgeCompanion", "Telecom allowlist refresh deferred: \${it.message}") }
+                        .onFailure { Log.i("SimBridgeCompanion", "Telecom allowlist refresh deferred: ${it.message}") }
                 }
             }
             handler.postDelayed(this, 60_000L)
@@ -629,11 +629,11 @@ audio = once(
             if (now - current.lastStatsAt < 5_000L) return
             current.lastStatsAt = now
             Log.i("SimBridgeAudio",
-                "audio 5s [opus] tx=\${current.txPackets.get()} rx=\${current.rxPackets.get()} " +
-                    "injected=\${current.rxInjected.get()} encErr=\${current.encodeErrors.get()} " +
-                    "decErr=\${current.decodeErrors.get()} authErr=\${current.authFailures.get()} " +
-                    "invalid=\${current.invalidPackets.get()} expired=\${current.expiredUplink.get()} " +
-                    "writeErr=\${current.writeErrors.get()}")
+                "audio 5s [opus] tx=${current.txPackets.get()} rx=${current.rxPackets.get()} " +
+                    "injected=${current.rxInjected.get()} encErr=${current.encodeErrors.get()} " +
+                    "decErr=${current.decodeErrors.get()} authErr=${current.authFailures.get()} " +
+                    "invalid=${current.invalidPackets.get()} expired=${current.expiredUplink.get()} " +
+                    "writeErr=${current.writeErrors.get()}")
         }
     }
 
@@ -736,15 +736,15 @@ audio = once(
 audio = once(
     audio,
     '''        events.onAudioStopped(current.attempt, reason, routeFailed,
-            "Call uplink RX: \${current.uplink.report(20)}, expired before helper=\${current.expiredUplink.get()}")''',
+            "Call uplink RX: ${current.uplink.report(20)}, expired before helper=${current.expiredUplink.get()}")''',
     '''        Log.i("SimBridgeAudio",
-            "audio final [opus] tx=\${current.txPackets.get()} rx=\${current.rxPackets.get()} " +
-                "injected=\${current.rxInjected.get()} encErr=\${current.encodeErrors.get()} " +
-                "decErr=\${current.decodeErrors.get()} authErr=\${current.authFailures.get()} " +
-                "invalid=\${current.invalidPackets.get()} expired=\${current.expiredUplink.get()} " +
-                "writeErr=\${current.writeErrors.get()}")
+            "audio final [opus] tx=${current.txPackets.get()} rx=${current.rxPackets.get()} " +
+                "injected=${current.rxInjected.get()} encErr=${current.encodeErrors.get()} " +
+                "decErr=${current.decodeErrors.get()} authErr=${current.authFailures.get()} " +
+                "invalid=${current.invalidPackets.get()} expired=${current.expiredUplink.get()} " +
+                "writeErr=${current.writeErrors.get()}")
         events.onAudioStopped(current.attempt, reason, routeFailed,
-            "Call uplink RX: \${current.uplink.report(20)}, expired before helper=\${current.expiredUplink.get()}")''',
+            "Call uplink RX: ${current.uplink.report(20)}, expired before helper=${current.expiredUplink.get()}")''',
     "CallAudio final stats",
 )
 CALL_AUDIO.write_text(audio)
