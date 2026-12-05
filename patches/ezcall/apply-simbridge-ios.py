@@ -266,6 +266,8 @@ for relative, replacements in {
         ('Link your Android to EasyCall first.', 'Link your Android to SIMBridge first.'),
     ],
     'ios/ezcallWidgets/EzcallWidgets.swift': [('See EasyCall status and open Calls or Messages.', 'See SIMBridge status and open Calls or Messages.')],
+    'ios/ezcall/ScannerSheet.swift': [('Use the code shown by ezcall on Android.', 'Use the code shown by SIMBridge on Android.')],
+    'ios/ezcall/InCallView.swift': [('ezcall Audio', 'SIMBridge Audio')],
 }.items():
     path = ROOT / relative
     source = path.read_text()
@@ -278,14 +280,6 @@ for relative in ('ios/ezcall/InfoPlist.xcstrings', 'ios/ezcallWidgets/Localizabl
     if path.exists():
         source = path.read_text().replace('EasyCall', 'SIMBridge').replace('ezcall', 'SIMBridge')
         path.write_text(source)
-    'ios/ezcall/ScannerSheet.swift': [('Use the code shown by ezcall on Android.', 'Use the code shown by SIMBridge on Android.')],
-    'ios/ezcall/InCallView.swift': [('ezcall Audio', 'SIMBridge Audio')],
-}.items():
-    path = ROOT / relative
-    source = path.read_text()
-    for old, new in replacements:
-        source = source.replace(old, new)
-    path.write_text(source)
 
 # Allow the update-policy parser test to compile on Linux hosts too.
 POLICY = ROOT / "ios/ezcall/IOSUpdatePolicy.swift"
