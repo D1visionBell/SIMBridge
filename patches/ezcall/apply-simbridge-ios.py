@@ -102,6 +102,17 @@ if "TestFlight" in swift or "RequiredUpdateView" in swift or "PasscodeAutoFillPe
     raise SystemExit("iOS app still exposes TestFlight or unavailable AutoFill UI")
 APP.write_text(swift)
 
+# Allow the update-policy parser test to compile on Linux hosts too.
+POLICY = ROOT / "ios/ezcall/IOSUpdatePolicy.swift"
+policy = POLICY.read_text()
+if "#if canImport(FoundationNetworking)" not in policy:
+    policy = policy.replace(
+        "import Foundation\n",
+        "import Foundation\n#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\n",
+        1,
+    )
+POLICY.write_text(policy)
+
 # Keep Siri shortcuts, but remove AutoFill and App Group entitlements for Personal Team signing.
 ENTITLEMENTS = ROOT / "upstream/ezcall/ios/SimBridge.entitlements"
 ENTITLEMENTS.write_text("""<?xml version="1.0" encoding="UTF-8"?>
