@@ -134,7 +134,7 @@ main = once(
                 val row = settingsRow(R.drawable.ic_bluetooth, getString(R.string.s_adb_recovery_name),
                     getString(if (AdbRecovery.isEnabled(this)) R.string.s_adb_recovery_enabled
                         else R.string.s_adb_recovery_detail), enabled = !display.busy) {
-                    recoveryRow?.let { showAdbRecoveryDialog(it, display.port) }
+                    recoveryRow?.let { showAdbRecoveryDialog(it) }
                 }
                 recoveryRow = row
                 rows.add(row)
@@ -145,7 +145,7 @@ main = once(
 main = once(
     main,
     "    private fun setupAudio(connectPort: Int? = null, method: CallAudio.Setup.Method = CallAudio.Setup.Method.WIRELESS) {",
-    '''    private fun showAdbRecoveryDialog(row: SettingsRow, connectPort: Int?) {
+    '''    private fun showAdbRecoveryDialog(row: SettingsRow) {
         val enabled = AdbRecovery.isEnabled(this)
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(if (enabled) R.string.s_adb_recovery_disable_title else R.string.s_adb_recovery_enable_title))
@@ -160,9 +160,9 @@ main = once(
                 Thread {
                     val result = runCatching {
                         if (enabled) {
-                            AdbRecovery.disable(this@MainActivity, connectPort)
+                            AdbRecovery.disable(this@MainActivity)
                             false
-                        } else AdbRecovery.enable(this@MainActivity, connectPort)
+                        } else AdbRecovery.enable(this@MainActivity)
                     }
                     runOnUiThread {
                         progress.dismiss()
