@@ -9,6 +9,7 @@ on:
       - 'UPSTREAM_TETHER.md'
       - 'UPSTREAM_EZCALL.md'
       - '.gitmodules'
+      - 'README.md'
       - 'docs/SIMBRIDGE_TETHER_MIGRATION_FA.md'
       - 'docs/EZCALL_EVALUATION_AND_SIMBRIDGE_ROADMAP_FA.md'
       - 'docs/SIMBRIDGE_IPA_SIDELOADLY_FA.md'
