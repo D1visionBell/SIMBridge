@@ -504,6 +504,7 @@ RELAY_ADB = once(
     RELAY_ADB,
     '    private val handler = Handler(Looper.getMainLooper())\n',
     '''    private val handler = Handler(Looper.getMainLooper())
+    private val companionExecutor = Executors.newSingleThreadExecutor()
     private val keepAdbOn = object : Runnable {
         override fun run() {
             if (!AdbRecovery.isEnabled(this@RelayService)) return
@@ -515,8 +516,10 @@ RELAY_ADB = once(
         override fun run() {
             if (LocalAdb.hasKey() &&
                 (AdbRecovery.isEnabled(this@RelayService) || LocalAdb.hasVerifiedSetup(this@RelayService))) {
-                runCatching { CallCompanionProvisioning.provision(this@RelayService) }
-                    .onFailure { Log.i("SimBridgeCompanion", "Telecom allowlist refresh deferred: \${it.message}") }
+                companionExecutor.execute {
+                    runCatching { CallCompanionProvisioning.provision(this@RelayService) }
+                        .onFailure { Log.i("SimBridgeCompanion", "Telecom allowlist refresh deferred: \${it.message}") }
+                }
             }
             handler.postDelayed(this, 60_000L)
         }
@@ -550,6 +553,7 @@ RELAY_ADB = once(
     '''    override fun onDestroy() {
         handler.removeCallbacks(keepAdbOn)
         handler.removeCallbacks(companionRefresh)
+        companionExecutor.shutdownNow()
         if (instance === this) instance = null
 ''',
     "stop ADB keep-alive monitor",
