@@ -67,6 +67,19 @@ main = once(
 )
 main = once(
     main,
+    '''            if (!inGuide && RelayState.handsetAudioCallId != null) {
+                panel.addView(outlineButton(getString(R.string.s_relay_open_call_audio)) {
+                    if (RelayState.handsetAudioCallId != null) {
+                        startActivity(Intent(this, SenderDialerActivity::class.java).setAction(SenderDialerActivity.SHOW_RELAY_CALL))
+                    }
+                }, space(top = 12))
+            }
+''',
+    "",
+    "remove Android-side replacement call screen entry",
+)
+main = once(
+    main,
     '''        if (!inGuide && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roles = getSystemService(android.app.role.RoleManager::class.java)
             if (roles?.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER) == true) {
@@ -85,7 +98,7 @@ main = once(
     "",
     "default dialer settings row",
 )
-if "ROLE_DIALER" in main or "requestPhoneRole" in main:
+if "ROLE_DIALER" in main or "requestPhoneRole" in main or "SenderDialerActivity" in main or "ACTION_DIAL" in main:
     raise SystemExit("MainActivity still contains a default-dialer request")
 MAIN.write_text(main)
 
