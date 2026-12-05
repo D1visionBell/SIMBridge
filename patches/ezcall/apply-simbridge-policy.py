@@ -587,8 +587,8 @@ RELAY_BLE = once(
 )
 RELAY_BLE = once(
     RELAY_BLE,
+    "lanPcm = audioRouteV2 && channel.supportsLanAudio() && channel.supportsLanPcm())",
     "lanPcm = false)",
-    "lanPcm = false,",
     "force BLE Opus audio on Android",
 )
 if "LanAudio.listen(" in RELAY_BLE or "lanPcm = audioRouteV2" in RELAY_BLE:
