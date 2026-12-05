@@ -37,62 +37,68 @@ internal object AdbRecovery {
         val originalWrite = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
             PackageManager.PERMISSION_GRANTED
 
-        requireSuccess(
-            checkedShell(context,
-                "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS", connectPort),
-            "grant WRITE_SECURE_SETTINGS"
-        )
-        requireSuccess(
-            checkedShell(context,
-                "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS allow", connectPort),
-            "grant ACCESS_RESTRICTED_SETTINGS app-op"
-        )
-        requireSuccess(
-            checkedShell(context,
-                "settings put global development_settings_enabled 1; settings put global adb_enabled 1",
-                connectPort),
-            "enable ADB"
-        )
+        try {
+            requireSuccess(
+                checkedShell(context,
+                    "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS", connectPort),
+                "grant WRITE_SECURE_SETTINGS"
+            )
+            requireSuccess(
+                checkedShell(context,
+                    "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS allow", connectPort),
+                "grant ACCESS_RESTRICTED_SETTINGS app-op"
+            )
+            requireSuccess(
+                checkedShell(context,
+                    "settings put global development_settings_enabled 1; settings put global adb_enabled 1",
+                    connectPort),
+                "enable ADB"
+            )
 
-        // adbd may restart while changing transports; verify the classic port instead of trusting
-        // the command's return text. The user explicitly opts into this port in the settings UI.
-        runCatching { LocalAdb.enableTcpip(context, PORT, connectPort) }
-        var ready = false
-        repeat(8) {
+            // adbd may restart while changing transports; verify the classic port instead of trusting
+            // the command's return text. The user explicitly opts into this port in the settings UI.
+            runCatching { LocalAdb.enableTcpip(context, PORT, connectPort) }
+            var ready = false
+            repeat(8) {
+                if (!ready) {
+                    ready = runCatching {
+                        LocalAdb.shellLegacy(context, "echo SIMBRIDGE_ADB_READY", PORT)
+                            .contains("SIMBRIDGE_ADB_READY")
+                    }.getOrDefault(false)
+                    if (!ready) Thread.sleep(700)
+                }
+            }
             if (!ready) {
-                ready = runCatching {
-                    LocalAdb.shellLegacy(context, "echo SIMBRIDGE_ADB_READY", PORT)
-                        .contains("SIMBRIDGE_ADB_READY")
-                }.getOrDefault(false)
-                if (!ready) Thread.sleep(700)
+                throw IOException("Local ADB port 5555 did not become available. Wireless Debugging is still required.")
             }
-        }
-        if (!ready) {
-            runCatching {
-                LocalAdb.shell(context,
-                    (if (originalWrite) "" else "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
-                        "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default; " +
-                        "settings put global development_settings_enabled $originalDev; " +
-                        "settings put global adb_enabled $originalAdb; " +
-                        "setprop service.adb.tcp.port $originalTcp",
-                    connectPort)
-            }
-            throw IOException("Local ADB port 5555 did not become available. Wireless Debugging is still required.")
-        }
 
-        val listeners = runCatching {
-            LocalAdb.shellLegacy(context, "ss -ltn | grep ':5555' || true", PORT)
-        }.getOrDefault("")
-        val exposed = listOf("0.0.0.0:5555", ":::5555", "[::]:5555", "*:5555").any(listeners::contains)
-        prefs(context).edit()
-            .putBoolean(ENABLED, true)
-            .putInt(ORIGINAL_ADB, originalAdb)
-            .putInt(ORIGINAL_DEV, originalDev)
-            .putString(ORIGINAL_TCP, originalTcp)
-            .putBoolean(ORIGINAL_WRITE, originalWrite)
-            .putBoolean(EXPOSED, exposed)
-            .apply()
-        return exposed
+            val listeners = runCatching {
+                LocalAdb.shellLegacy(context, "ss -ltn | grep ':5555' || true", PORT)
+            }.getOrDefault("")
+            val exposed = listOf("0.0.0.0:5555", ":::5555", "[::]:5555", "*:5555")
+                .any(listeners::contains)
+            prefs(context).edit()
+                .putBoolean(ENABLED, true)
+                .putInt(ORIGINAL_ADB, originalAdb)
+                .putInt(ORIGINAL_DEV, originalDev)
+                .putString(ORIGINAL_TCP, originalTcp)
+                .putBoolean(ORIGINAL_WRITE, originalWrite)
+                .putBoolean(EXPOSED, exposed)
+                .apply()
+            return exposed
+        } catch (error: Exception) {
+            val cleanup = (if (originalWrite) "" else
+                "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS; ") +
+                "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS default; " +
+                "settings put global development_settings_enabled $originalDev; " +
+                "settings put global adb_enabled $originalAdb; " +
+                "setprop service.adb.tcp.port $originalTcp"
+            val localCleanup = runCatching { LocalAdb.shellLegacy(context, cleanup, PORT) }
+            if (localCleanup.isFailure) {
+                runCatching { LocalAdb.shell(context, cleanup, connectPort) }
+            }
+            throw error
+        }
     }
 
     fun disable(context: Context, connectPort: Int? = null) {
@@ -109,16 +115,20 @@ internal object AdbRecovery {
             "settings put global development_settings_enabled $originalDev; " +
             "settings put global adb_enabled $originalAdb; " +
             "setprop service.adb.tcp.port $originalTcp"
-        runCatching { LocalAdb.shell(context, cleanup, connectPort) }
-            .onFailure {
-                try {
-                    Settings.Global.putInt(context.contentResolver,
-                        Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, originalDev)
-                    Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, originalAdb)
-                } catch (error: SecurityException) {
-                    Log.w("SimBridgeAdb", "Could not restore the original ADB settings", error)
+        val localCleanup = runCatching { LocalAdb.shellLegacy(context, cleanup, PORT) }
+        if (localCleanup.isFailure) {
+            runCatching { LocalAdb.shell(context, cleanup, connectPort) }
+                .onFailure {
+                    try {
+                        Settings.Global.putInt(context.contentResolver,
+                            Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, originalDev)
+                        Settings.Global.putInt(context.contentResolver,
+                            Settings.Global.ADB_ENABLED, originalAdb)
+                    } catch (error: SecurityException) {
+                        Log.w("SimBridgeAdb", "Could not restore the original ADB settings", error)
+                    }
                 }
-            }
+        }
         p.edit().putBoolean(ENABLED, false).putBoolean(EXPOSED, false).apply()
     }
 
