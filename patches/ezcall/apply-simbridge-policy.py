@@ -278,6 +278,33 @@ pairing = once(
 PAIRING.write_text(pairing)
 
 
+# On the tested Samsung A54 firmware, try the iTell-compatible redirect route first.
+# Keep the normal Telecom route as a one-time fallback; other devices retain EZcall defaults.
+CALL_ROUTE = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudioRoute.kt"
+call_route = CALL_ROUTE.read_text()
+call_route = once(
+    call_route,
+    '''        fun initial(callId: String, normalOnly: Boolean, trial: RealCallAudioTest.Mode?, model: String, build: String) =
+            CallAudioRoute(callId, normal = trial != RealCallAudioTest.Mode.REDIRECT,
+                canSwitch = trial == null && !normalOnly && !prefersNormal(model, build))
+''',
+    '''        fun prefersRedirect(model: String, build: String) =
+            model == "SM-A546E" && build.startsWith("CP2A.260605.016")
+
+        fun initial(callId: String, normalOnly: Boolean, trial: RealCallAudioTest.Mode?, model: String, build: String): CallAudioRoute {
+            val normal = when (trial) {
+                RealCallAudioTest.Mode.REDIRECT -> false
+                RealCallAudioTest.Mode.NORMAL -> true
+                null -> normalOnly || prefersNormal(model, build) || !prefersRedirect(model, build)
+            }
+            return CallAudioRoute(callId, normal = normal,
+                canSwitch = trial == null && !normalOnly && !prefersNormal(model, build))
+        }
+''',
+    "A54 iTell-compatible redirect-first route",
+)
+CALL_ROUTE.write_text(call_route)
+
 # Provision the non-UI Call Companion in the same one-time Wireless-debugging setup
 # that starts the privileged audio helper. The boot_id guard avoids duplicate registration.
 CALL_AUDIO = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudio.kt"
