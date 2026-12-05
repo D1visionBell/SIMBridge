@@ -569,6 +569,33 @@ RELAY_ADB = once(
 )
 RELAY.write_text(RELAY_ADB)
 
+# Force Android call media to BLE: do not open the optional LAN/UDP audio server.
+RELAY_BLE = RELAY.read_text()
+RELAY_BLE = sub_once(
+    RELAY_BLE,
+    r"(?ms)                    closeLanAudio\(\)\n                    if \(audioRouteV2 && transport\?\.supportsLanAudio\(\) == true\) \{.*?                    lanPcmNegotiated = lanPcm && lanAudio != null\n",
+    "                    closeLanAudio()\n                    lanPcmNegotiated = false\n",
+    "disable Android LAN audio listener",
+)
+RELAY_BLE = once(
+    RELAY_BLE,
+    '''                        .apply { if (lanPcmNegotiated) put(LanPcm.CAPABILITY, true) }
+                        .apply { lanAudio?.offer(this) }
+''',
+    "",
+    "remove LAN audio offer metadata",
+)
+RELAY_BLE = once(
+    RELAY_BLE,
+    "lanPcm = audioRouteV2 && channel.supportsLanAudio() && channel.supportsLanPcm(),",
+    "lanPcm = false,",
+    "force BLE Opus audio on Android",
+)
+if "LanAudio.listen(" in RELAY_BLE or "lanPcm = audioRouteV2" in RELAY_BLE:
+    raise SystemExit("SIMBridge BLE-only audio invariant failed in RelayService")
+RELAY.write_text(RELAY_BLE)
+
+
 # On the tested Samsung A54 firmware, try the iTell-compatible redirect route first.
 # Keep the normal Telecom route as a one-time fallback; other devices retain EZcall defaults.
 CALL_ROUTE = ROOT / "android/app/src/main/java/app/ezcall/android/CallAudioRoute.kt"
