@@ -419,7 +419,7 @@ sc=once(sc,'''    protected fun enableTcpAdb() {
 
     protected fun turnOffTcpAdb() {
         Thread {
-            val result = Adb.get(this).disableTcpKeep(this)
+            val result = Adb.disableTcpKeep(this)
             main.post {
                 val msg = if (result == "disabled") getString(R.string.adb_tcp_disabled)
                     else getString(R.string.adb_tcp_disable_failed, result)
