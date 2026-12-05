@@ -1,4 +1,4 @@
-name: Build SIMBridge iOS unsigned IPA
+name: DEPRECATED - Legacy iOS Client (not EZcall)
 
 on:
   push:
@@ -6,7 +6,6 @@ on:
     paths:
       - 'ios-client/**'
       - '.github/workflows/build-ios-unsigned-ipa.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read
