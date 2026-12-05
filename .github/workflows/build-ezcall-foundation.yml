@@ -109,7 +109,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/ezcall-derived" \
             EZCALL_BUNDLE_IDENTIFIER=com.simbridge.ios \
             MARKETING_VERSION=0.1.21 CURRENT_PROJECT_VERSION=21 \
-            CODE_SIGN_ENTITLEMENTS= CODE_SIGNING_ALLOWED=NO build
+            CODE_SIGN_ENTITLEMENTS="$GITHUB_WORKSPACE/upstream/ezcall/ios/SimBridge.entitlements" CODE_SIGNING_ALLOWED=NO build
 
       - name: Package unsigned SIMBridge IPA for Sideloadly
         run: |
