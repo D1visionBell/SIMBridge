@@ -582,59 +582,7 @@ CALL_ROUTE.write_text(call_route)
 # Regression tests lock the A54 route preference and the normal-route fallback.
 route_test = ROOT / "android/app/src/test/java/app/ezcall/android/SimBridgeAudioRouteTest.kt"
 route_test.parent.mkdir(parents=True, exist_ok=True)
-route_test.write_text("""package app.ezcall.android
-
-import org.junit.Assert.*
-import org.junit.Test
-
-class SimBridgeAudioRouteTest {
-    @Test fun a54PrefersRedirectAndCanFallBackToNormal() {
-        val route = CallAudioRoute.initial(
-            "a54", normalOnly = false, trial = null,
-            model = "SM-A546E", build = "CP2A.260605.016.A546EXXUNGZJ5"
-        )
-        assertFalse(route.normal)
-        assertTrue(route.canSwitch)
-        val fallback = route.alternate()
-        assertNotNull(fallback)
-        assertTrue(fallback!!.normal)
-        assertFalse(fallback.canSwitch)
-    }
-
-    @Test fun explicitNormalChoiceWins() {
-        val route = CallAudioRoute.initial(
-            "a54-normal", normalOnly = true, trial = null,
-            model = "SM-A546E", build = "CP2A.260605.016.A546EXXUNGZJ5"
-        )
-        assertTrue(route.normal)
-        assertFalse(route.canSwitch)
-    }
-
-    @Test fun explicitTrialIsNeverOverridden() {
-        val redirect = CallAudioRoute.initial(
-            "trial-redirect", normalOnly = true, trial = RealCallAudioTest.Mode.REDIRECT,
-            model = "SM-A546E", build = "CP2A.260605.016.A546EXXUNGZJ5"
-        )
-        val normal = CallAudioRoute.initial(
-            "trial-normal", normalOnly = false, trial = RealCallAudioTest.Mode.NORMAL,
-            model = "SM-A546E", build = "CP2A.260605.016.A546EXXUNGZJ5"
-        )
-        assertFalse(redirect.normal)
-        assertTrue(normal.normal)
-        assertFalse(redirect.canSwitch)
-        assertFalse(normal.canSwitch)
-    }
-
-    @Test fun knownNormalOnlyFirmwareRemainsNormal() {
-        val route = CallAudioRoute.initial(
-            "a05", normalOnly = false, trial = null,
-            model = "SM-A055F", build = "A055FXXUJDZJ1"
-        )
-        assertTrue(route.normal)
-        assertFalse(route.canSwitch)
-    }
-}
-""")
+route_test.write_text((ROOT / "patches/ezcall/CallAudioRouteTest.kt").read_text())
 
 # Provision the non-UI Call Companion in the same one-time Wireless-debugging setup
 # that starts the privileged audio helper. The boot_id guard avoids duplicate registration.
