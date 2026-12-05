@@ -572,8 +572,8 @@ RELAY.write_text(RELAY_ADB)
 # Force Android call media to BLE: do not open the optional LAN/UDP audio server.
 RELAY_BLE = RELAY.read_text()
 RELAY_BLE, lan_removed = re.subn(
-    r"(?ms)                    closeLanAudio\(\)\n                    if \(audioRouteV2 && transport\?\.supportsLanAudio\(\) == true\) \{.*?                    lanPcmNegotiated = lanPcm && lanAudio != null\n",
-    "                    closeLanAudio()\n                    lanPcmNegotiated = false\n",
+    r"(?ms)^\\s*closeLanAudio\\(\\)\\s*\\n\\s*if \\(audioRouteV2 && transport\\?\\.supportsLanAudio\\(\\) == true\\) \\{.*?^\\s*lanPcmNegotiated = lanPcm && lanAudio != null\\s*$",
+    "                    closeLanAudio()\\n                    lanPcmNegotiated = false",
     RELAY_BLE,
     count=1,
 )
@@ -824,6 +824,20 @@ manifest = once(
     'android:label="SIMBridge"',
     "Android launcher label",
 )
+launcher = ROOT / "android/app/src/main/res/mipmap-anydpi/ic_sender_launcher.xml"
+launcher.write_text("""<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/white" />
+    <foreground android:drawable="@drawable/simbridge_launcher_foreground" />
+    <monochrome android:drawable="@drawable/simbridge_launcher_foreground" />
+</adaptive-icon>
+""")
+(ROOT / "android/app/src/main/res/drawable/simbridge_launcher_foreground.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#0B1F33" android:pathData="M0,0h108v108H0z" />
+    <path android:fillColor="#42D6C3" android:pathData="M25,25h5v49h-5z M78,25h5v49h-5z M27,28 C39,48 69,48 81,28 L81,33 C68,54 40,54 27,33z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M13,72h82v5h-82z M39,47h3v25h-3z M53,52h3v20h-3z M67,47h3v25h-3z M19,82h70v4h-70z" />
+</vector>
+""")
 MANIFEST.write_text(manifest)
 
 
