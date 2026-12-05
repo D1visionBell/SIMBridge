@@ -509,23 +509,23 @@ internal object AdbRecovery {
         val originalDev = Settings.Global.getInt(
             context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0
         )
-        val originalTcp = LocalAdb.shell(context, "getprop service.adb.tcp.port", connectPort)
+        val originalTcp = checkedShell(context, "getprop service.adb.tcp.port", connectPort)
             .substringBefore("__exit:").trim().ifBlank { "-1" }
         val originalWrite = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
             PackageManager.PERMISSION_GRANTED
 
         requireSuccess(
-            LocalAdb.shell(context,
+            checkedShell(context,
                 "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS", connectPort),
             "grant WRITE_SECURE_SETTINGS"
         )
         requireSuccess(
-            LocalAdb.shell(context,
+            checkedShell(context,
                 "cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS allow", connectPort),
             "grant ACCESS_RESTRICTED_SETTINGS app-op"
         )
         requireSuccess(
-            LocalAdb.shell(context,
+            checkedShell(context,
                 "settings put global development_settings_enabled 1; settings put global adb_enabled 1",
                 connectPort),
             "enable ADB"
@@ -615,6 +615,9 @@ internal object AdbRecovery {
             Log.w("SimBridgeAdb", "ADB keep-alive permission is missing", error)
         }
     }
+
+    private fun checkedShell(context: Context, command: String, connectPort: Int?): String =
+        LocalAdb.shell(context, "$command; echo __exit:$?", connectPort)
 
     private fun requireSuccess(output: String, action: String) {
         if (!output.contains("__exit:0")) throw IOException("$action failed: $output")
