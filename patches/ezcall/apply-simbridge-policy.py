@@ -204,11 +204,11 @@ adb_strings = {
     <string name="s_adb_recovery_enable">Enable</string>
     <string name="s_adb_recovery_disable">Disable</string>
     <string name="s_adb_recovery_working">Configuring ADB recovery…</string>
-    <string name="s_adb_recovery_disabled">ADB keep-alive disabled. Previous Developer options and ADB state restored.</string>
+    <string name="s_adb_recovery_disabled">ADB keep-alive disabled. If the previous ADB state was not restored, turn it off manually in Developer options.</string>
     <string name="s_adb_recovery_enabled_toast">ADB recovery enabled on local port 5555.</string>
     <string name="s_adb_recovery_exposed">ADB recovery enabled, but port 5555 listens on all interfaces. Use only trusted networks.</string>
     <string name="s_adb_recovery_failed">ADB recovery could not be enabled.</string>
-    <string name="s_adb_recovery_disable_detail">Stops SIMBridge from re-enabling ADB and restores the original Developer options and ADB settings. The WRITE_SECURE_SETTINGS grant may remain until SIMBridge is uninstalled.</string>
+    <string name="s_adb_recovery_disable_detail">Stops SIMBridge from re-enabling ADB and attempts to restore the original Developer options and ADB settings. The WRITE_SECURE_SETTINGS grant may remain until SIMBridge is uninstalled.</string>
 """,
     ROOT / "android/app/src/main/res/values-fa/sender_localized.xml": """    <string name="s_adb_recovery_name">حفظ دسترسی ADB پس از راه‌اندازی</string>
     <string name="s_adb_recovery_detail">اختیاری؛ پس از جفت‌سازی یک‌باره با Wireless Debugging، برای اتصال مجدد دستیار صوتی استفاده می‌شود.</string>
@@ -219,11 +219,11 @@ adb_strings = {
     <string name="s_adb_recovery_enable">فعال‌سازی</string>
     <string name="s_adb_recovery_disable">غیرفعال‌سازی</string>
     <string name="s_adb_recovery_working">در حال تنظیم بازیابی ADB…</string>
-    <string name="s_adb_recovery_disabled">حفظ ADB غیرفعال شد و تنظیمات قبلی توسعه‌دهنده و ADB بازگردانده شد.</string>
+    <string name="s_adb_recovery_disabled">حفظ ADB غیرفعال شد. اگر وضعیت قبلی ADB بازنگشت، آن را دستی از تنظیمات توسعه‌دهنده خاموش کن.</string>
     <string name="s_adb_recovery_enabled_toast">بازیابی ADB از درگاه محلی ۵۵۵۵ فعال شد.</string>
     <string name="s_adb_recovery_exposed">بازیابی ADB فعال شد، اما درگاه ۵۵۵۵ روی همهٔ رابط‌های شبکه گوش می‌دهد. فقط در شبکهٔ مورد اعتماد استفاده کن.</string>
     <string name="s_adb_recovery_failed">فعال‌سازی بازیابی ADB ناموفق بود.</string>
-    <string name="s_adb_recovery_disable_detail">از فعال‌سازی دوبارهٔ ADB توسط SIMBridge جلوگیری می‌کند و تنظیمات قبلی را بازمی‌گرداند. مجوز WRITE_SECURE_SETTINGS ممکن است تا حذف SIMBridge باقی بماند.</string>
+    <string name="s_adb_recovery_disable_detail">از فعال‌سازی دوبارهٔ ADB توسط SIMBridge جلوگیری می‌کند و تلاش می‌کند تنظیمات قبلی را بازگرداند. مجوز WRITE_SECURE_SETTINGS ممکن است تا حذف SIMBridge باقی بماند.</string>
 """,
 }
 for resource, entries in adb_strings.items():
