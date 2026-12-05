@@ -11,7 +11,7 @@ Tether is **not** the primary SIMBridge foundation anymore. The primary foundati
 
 Review and selectively integrate only features that are absent or need a different implementation in EZcall:
 
-1. Non-UI Android Call Companion / Telecom path so Samsung Phone remains the default dialer.
+1. Tether's Android InCallService/CallRegistry lifecycle and call-state handling, which SIMBridge has experimented with adapting into a non-UI Call Companion. The non-UI companion behavior is our overlay, not an upstream Tether feature.
 2. Telecom companion eligibility and AppOps reconciliation, including recovery after Telecom process restart.
 3. iOS CarPlay integration and call audio route handling where compatible with EZcall.
 4. Any tested call lifecycle, audio diagnostics or reliability improvements that outperform the EZcall implementation.
