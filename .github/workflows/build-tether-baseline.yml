@@ -51,8 +51,8 @@ jobs:
         working-directory: upstream/ezcall/android
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --console=plain \\
-            :app:assembleDebug :app:testDebugUnitTest :app:lintDebug \\
+          ./gradlew --no-daemon --console=plain \
+            :app:assembleDebug :app:testDebugUnitTest :app:lintDebug \
             :receiver:assembleDebug :receiver:testDebugUnitTest :receiver:lintDebug
       - name: Verify upstream Android dialer declarations are identified for SIMBridge overlay
         working-directory: upstream/ezcall
@@ -70,8 +70,8 @@ jobs:
       - name: Build EZcall iOS receiver
         working-directory: upstream/ezcall
         run: |
-          xcodebuild -project ios/ezcall.xcodeproj -scheme ezcall -configuration Release \\
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ezcall-build" \\
+          xcodebuild -project ios/ezcall.xcodeproj -scheme ezcall -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ezcall-build" \
             CODE_SIGNING_ALLOWED=NO build -quiet
 
   android:
