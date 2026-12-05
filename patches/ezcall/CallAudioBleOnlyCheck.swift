@@ -13,4 +13,14 @@ let infoData = try Data(contentsOf: infoURL)
 let info = try PropertyListSerialization.propertyList(from: infoData, options: [], format: nil) as! [String: Any]
 precondition(info["NSLocalNetworkUsageDescription"] == nil, "BLE-only SIMBridge must not request Local Network access")
 
-print("PASS: iOS call audio is BLE-only; Local Network permission is not requested")
+let iosAudioURL = root.appendingPathComponent("ios/ezcall/CallAudio.swift")
+let iosAudio = try String(contentsOf: iosAudioURL, encoding: .utf8)
+let androidOpusURL = root.appendingPathComponent("android/shared/src/main/java/app/ezcall/android/Opus.kt")
+let androidOpus = try String(contentsOf: androidOpusURL, encoding: .utf8)
+precondition(iosAudio.contains("static let sampleRate = 48_000.0"), "iOS Opus sample rate changed unexpectedly")
+precondition(iosAudio.contains("static let frameLength = 960"), "iOS Opus frame duration must remain 20 ms")
+precondition(androidOpus.contains("const val SAMPLE_RATE = 48_000"), "Android Opus sample rate must match iOS")
+precondition(androidOpus.contains("const val FRAME_SAMPLES = 960"), "Android Opus frame duration must match iOS")
+precondition(androidOpus.contains("MAX_BIT_RATE = 56_000"), "Android Opus bitrate ceiling changed")
+
+print("PASS: BLE-only call audio, no Local Network permission, and matched 48 kHz/20 ms Opus profile")
