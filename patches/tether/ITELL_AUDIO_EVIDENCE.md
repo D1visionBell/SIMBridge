@@ -1,6 +1,6 @@
 # iTell audio evidence
 
-This file supersedes the earlier note that the exact iTell 1.7.52 APK was unavailable. The exact APK has now been recovered from the project Library and inspected. Full static findings are in ITELL_1_7_52_REVERSE_ENGINEERING.md.
+The iTell 1.7.52 APK was uploaded and statically analyzed in earlier project work on 2026-12-03. The original binary is not available in the current turn for fresh inspection; details below are carried forward from that prior static-analysis report. Full findings and uncertainty notes are in ITELL_1_7_52_REVERSE_ENGINEERING.md.
 
 ## Exact iTell 1.7.52 APK
 
@@ -8,8 +8,8 @@ This file supersedes the earlier note that the exact iTell 1.7.52 APK was unavai
 - Encoder format is created at 16 kHz, mono; bitrate is supplied dynamically by the audio configuration, and max-input-size is 2,560 bytes.
 - The APK contains a native libitellpcm.so backend for ALSA PCM/mixer probing and streaming. Static evidence does not prove that this backend was active during the saved A54 call.
 - The APK uses a shell-UID process named itell_shell and a protected ShellBinderProvider/IShellTap Binder bridge.
-- It exposes ensureCompanion and adbKeep operations. The companion setup uses MANAGE_ONGOING_CALLS app-op plus Telecom's companion-app allowlist, guarded by boot_id.
-- Its user-facing strings describe one-time Wireless Debugging setup, the ability to turn debugging off after setup, and optional ADB recovery after reboot including TCP port 5555. The latter must remain opt-in in SIMBridge due security implications.
+- The prior static report identifies ensureCompanion, ShellMain, ShellBinderProvider, IShellTap and keepAdbOn/adbKeep references. ensureCompanion reportedly uses the MANAGE_ONGOING_CALLS app-op plus Telecom's companion-app allowlist, guarded by boot_id.
+- The report suggests one-time Wireless Debugging setup and a keep-ADB recovery path, but the exact adbKeep() behavior and post-reboot transport are not established. TCP port 5555 is not verified as active or bound to any specific interface; SIMBridge must not enable it by default.
 
 ## Saved A54 live-call test (2026-11-28; app version not recorded in the log)
 
